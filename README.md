@@ -6,6 +6,10 @@
 - **개발 블로그**: https://wooseok94.github.io/
 - **기획 & 아키텍처 글**: [LLM 대화형 가계부 AI-ledger 기획 및 아키텍처 설계](https://wooseok94.github.io/blog/ai-ledger-architecture-plan/)
 
+> **AI 협업 표기 (Built with Google Gemini)**  
+> 이 프로젝트는 **Google Gemini (Antigravity)**와 협업하여 개발하고 있습니다.  
+> Git 커밋 히스토리에서 AI가 생성/수정한 커밋은 `Co-authored-by: Gemini (Antigravity)`로 표기되며, 작성자(`wooseok`)가 직접 수정한 커밋은 단독 커밋으로 남아 기여 내역이 투명하게 구분됩니다.
+
 ---
 
 ## 모노레포 구조
