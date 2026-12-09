@@ -6,6 +6,7 @@
 - **개발 블로그**: https://wooseok94.github.io/
 - **기획 & 아키텍처 글**: [부부가 함께 쓰는 LLM 대화형 가계부 AI-ledger 기획 및 아키텍처 설계](https://wooseok94.github.io/blog/ai-ledger-architecture-plan/)
 - **빌드 도구 선택기**: [Java 빌드 도구 선택기: Maven vs Gradle 비교](https://wooseok94.github.io/blog/java-build-tool-gradle-vs-maven/)
+- **로컬 실행 & Gradle 가이드**: [docs/local-dev-and-gradle-guide.md](docs/local-dev-and-gradle-guide.md)
 
 ---
 
