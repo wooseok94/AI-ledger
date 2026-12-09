@@ -7,15 +7,15 @@
 2. 프론트엔드가 `POST /api/ledger/parse`로 문장을 전송합니다.
 3. Spring Boot 백엔드가 Gemini API(JSON Structured Output)를 호출해 1개 이상의 거래 항목 후보를 추출합니다.
 4. 프론트엔드는 추출된 항목을 **확인/수정 카드**로 보여줍니다.
-5. 사용자가 확인 후 저장하면 `POST /api/ledger/entries`로 DB에 저장되고, 부부 공용 가계부 내역 및 월별 통계에 반영됩니다.
+5. 사용자가 확인 후 저장하면 `POST /api/ledger/entries`로 DB에 저장되고, 공유 가계부 내역 및 월별 통계에 반영됩니다.
 
 ---
 
 ## 2. 도메인 모델 초안 (ERD)
 
-### `households` (부부 가계부 방)
+### `households` (공유 가계부 방)
 - `id` (PK)
-- `name` (예: "우석 ♥ 아내 가계부")
+- `name` (예: "우리집 가계부")
 - `invite_code` (고유 초대 코드)
 - `created_at`
 
