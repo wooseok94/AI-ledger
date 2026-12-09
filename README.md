@@ -13,8 +13,8 @@
 ```text
 AI-ledger/
 ├── backend/    # Java 21 + Spring Boot (Gradle) REST API 서버
-├── frontend/   # React + TypeScript + Vite 모바일 웹앱 (PWA, 예정)
-└── docs/       # 기획서, API 명세, DB 설계 문서
+├── frontend/   # React + TypeScript + Vite 모바일 웹앱 (PWA)
+└── docs/       # 아키텍처, API 명세, DB 설계 문서
 ```
 
 ## 기술 스택
@@ -26,12 +26,12 @@ AI-ledger/
 | **LLM** | Google Gemini API (`gemini-3.5-flash-lite`) |
 | **Frontend** | React, TypeScript, Vite (PWA) |
 
-## 단계별 로드맵
+## 버전 히스토리 (Changelog)
 
-- [x] **Phase 0**: 프로젝트 기획, 아키텍처 설계, 모노레포 & Spring Boot 초기 세팅
-- [ ] **Phase 1 (MVP)**: 자연어 텍스트 입력 → Gemini JSON 파싱 → 확인 카드 저장 → 공유 월별 가계부 (PWA)
-- [ ] **Phase 2**: 음성 말하기 입력(STT), 실시간 동기화(SSE), AI 월간 소비 리포트
-- [ ] **Phase 3**: 영수증 사진 업로드 자동 입력(멀티모달), 모바일 앱 확장
+### `v0.1.0` *(2026-12-09)*
+- 모노레포 초기 구조 생성 (`backend/`, `frontend/`, `docs/`)
+- Java 21 + Spring Boot + Gradle 백엔드 초기 세팅 및 헬스체크 API(`/api/health`) 구현
+- 도메인 모델(ERD) 및 핵심 REST API 설계 문서 작성
 
 ---
 
