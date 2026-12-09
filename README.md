@@ -32,10 +32,28 @@ AI-ledger/
 
 ## 버전 히스토리 (Changelog)
 
+### `v0.2.0` *(2026-12-09)*
+- Gemini API(`gemini-3.5-flash-lite`) Structured Output 기반 자연어 파싱 API 구현 (`POST /api/ledger/parse`)
+- 가계부 거래 내역(`LedgerEntry`) JPA 도메인 및 CRUD API 구현 (`POST/GET/PATCH/DELETE /api/ledger/entries`)
+- 월별 수입/지출 합계 및 카테고리별 집계 API 구현 (`GET /api/ledger/summary`)
+- 공통 예외 처리(`GlobalExceptionHandler`) 및 MockMvc 통합 테스트 추가
+
 ### `v0.1.0` *(2026-12-09)*
 - 모노레포 초기 구조 생성 (`backend/`, `frontend/`, `docs/`)
 - Java 21 + Spring Boot + Gradle 백엔드 초기 세팅 및 헬스체크 API(`/api/health`) 구현
 - 도메인 모델(ERD) 및 핵심 REST API 설계 문서 작성
+
+## API 명세 (현재 구현)
+
+| Method | Path | 설명 |
+| :--- | :--- | :--- |
+| `GET` | `/api/health` | 서버 상태 및 Gemini 설정 확인 |
+| `POST` | `/api/ledger/parse` | 자연어 문장 → 구조화된 거래 항목 후보 파싱 (Gemini API) |
+| `POST` | `/api/ledger/entries` | 거래 항목 단건/다건 저장 |
+| `GET` | `/api/ledger/entries?year=2026&month=12` | 월별 거래 내역 조회 |
+| `PATCH` | `/api/ledger/entries/{id}` | 거래 내역 수정 |
+| `DELETE` | `/api/ledger/entries/{id}` | 거래 내역 삭제 |
+| `GET` | `/api/ledger/summary?year=2026&month=12` | 월별 수입/지출 합계 및 카테고리별 집계 |
 
 ---
 

@@ -1,8 +1,8 @@
 package com.ailedger.health;
 
+import com.ailedger.config.GeminiProperties;
 import java.time.OffsetDateTime;
 import java.util.Map;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -11,14 +11,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/health")
 public class HealthController {
 
-	private final String geminiModel;
-	private final boolean geminiConfigured;
+	private final GeminiProperties geminiProperties;
 
-	public HealthController(
-			@Value("${gemini.model:gemini-3.5-flash-lite}") String geminiModel,
-			@Value("${gemini.api-key:}") String geminiApiKey) {
-		this.geminiModel = geminiModel;
-		this.geminiConfigured = geminiApiKey != null && !geminiApiKey.isBlank();
+	public HealthController(GeminiProperties geminiProperties) {
+		this.geminiProperties = geminiProperties;
 	}
 
 	@GetMapping
@@ -26,8 +22,8 @@ public class HealthController {
 		return Map.of(
 				"status", "UP",
 				"service", "ai-ledger-backend",
-				"geminiModel", geminiModel,
-				"geminiConfigured", geminiConfigured,
+				"geminiModel", geminiProperties.model(),
+				"geminiConfigured", geminiProperties.isConfigured(),
 				"timestamp", OffsetDateTime.now().toString());
 	}
 }
