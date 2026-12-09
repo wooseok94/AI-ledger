@@ -1,0 +1,27 @@
+# Secrets & local config (NEVER commit!)
+.env
+.env.*
+!.env.example
+**/application-local.yml
+**/application-local.properties
+
+# Java / Gradle
+backend/.gradle/
+backend/build/
+backend/out/
+*.class
+*.jar
+!**/gradle-wrapper.jar
+
+# Frontend / Node
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+npm-debug.log*
+
+# IDE & OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
