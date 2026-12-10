@@ -32,6 +32,12 @@ AI-ledger/
 
 ## 버전 히스토리 (Changelog)
 
+### `v0.3.0` *(2026-12-10)*
+- React 19 + TypeScript + Vite 기반 모바일 친화적 웹앱(PWA) 프론트엔드 구현
+- 대화형 자연어 입력 패널 + 빠른 예시 칩 + AI 분석 결과 확인/수정 카드 UI 구현
+- 월별 총 수입/지출/잔액 KPI 카드 및 카테고리별 지출 비율 시각화 추가
+- 일별 거래 내역 목록 인라인 수정/삭제 및 백엔드 헬스 상태 표시 연동
+
 ### `v0.2.0` *(2026-12-09)*
 - Gemini API(`gemini-3.5-flash-lite`) Structured Output 기반 자연어 파싱 API 구현 (`POST /api/ledger/parse`)
 - 가계부 거래 내역(`LedgerEntry`) JPA 도메인 및 CRUD API 구현 (`POST/GET/PATCH/DELETE /api/ledger/entries`)
@@ -57,8 +63,9 @@ AI-ledger/
 
 ---
 
-## 실행 방법 (Backend)
+## 실행 방법
 
+### 1. Backend (Spring Boot)
 1. 로컬 설정 파일 생성 후 `GEMINI_API_KEY` 입력 (`.gitignore`로 보호됨)
    ```bash
    cp backend/src/main/resources/application-local.yml.example backend/src/main/resources/application-local.yml
@@ -70,3 +77,11 @@ AI-ledger/
    .\gradlew.bat bootRun  # Windows
    ```
 3. 헬스체크: `GET http://localhost:8080/api/health`
+
+### 2. Frontend (React + Vite)
+```bash
+cd frontend
+npm install
+npm run dev
+```
+- 접속 주소: `http://localhost:5173` (`/api/*` 요청은 백엔드 `8080` 포트로 자동 프록시)

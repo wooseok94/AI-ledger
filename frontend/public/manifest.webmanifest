@@ -1,0 +1,16 @@
+{
+  "name": "AI-ledger — LLM 대화형 가계부",
+  "short_name": "AI-ledger",
+  "description": "채팅하듯 말로 쓰면 LLM이 자동으로 정리해 주는 가계부",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#2563eb",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
