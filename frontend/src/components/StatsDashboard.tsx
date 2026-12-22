@@ -191,7 +191,7 @@ export function StatsDashboard({
               </>
             ) : (
               <button type="button" className="budget-setup-link" onClick={onOpenBudgetSetting}>
-                + 더보기에서 월 목표 예산을 설정하면 사용률을 볼 수 있어요
+                + 예산 탭에서 월 목표 예산을 설정하면 사용률을 볼 수 있어요
               </button>
             )}
           </div>

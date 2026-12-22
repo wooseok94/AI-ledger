@@ -1,7 +1,7 @@
 export type TransactionType = 'EXPENSE' | 'INCOME';
 export type StatsPeriod = 'DAILY' | 'MONTHLY' | 'YEARLY';
-export type ActiveTab = 'stats' | 'more';
-export type MoreSection = 'menu' | 'assets' | 'budget' | 'payments' | 'categories' | 'history';
+export type ActiveTab = 'stats' | 'assets' | 'budget' | 'more';
+export type MoreSection = 'menu' | 'payments' | 'categories' | 'history';
 export type AssetType = 'BANK' | 'CASH' | 'PAY' | 'SAVINGS' | 'OTHER';
 
 export interface Asset {

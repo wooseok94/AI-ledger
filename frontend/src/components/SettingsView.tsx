@@ -1,35 +1,25 @@
 import { useState, type FormEvent } from 'react';
 import {
-  Check,
   ChevronLeft,
   ChevronRight,
   CreditCard,
   ExternalLink,
   History,
-  Landmark,
   Moon,
-  Pencil,
   Plus,
   RefreshCw,
   Server,
   Sun,
   Tag,
   Trash2,
-  Wallet,
   X,
 } from 'lucide-react';
-import {
-  ASSET_TYPE_LABELS,
-  type AppSettings,
-  type Asset,
-  type AssetOverview,
-  type AssetType,
-  type CreateAssetPayload,
-  type HealthStatus,
-  type InputHistoryItem,
-  type MoreSection,
-  type TransactionType,
-  type UpdateAssetPayload,
+import type {
+  AppSettings,
+  HealthStatus,
+  InputHistoryItem,
+  MoreSection,
+  TransactionType,
 } from '../types/ledger';
 import { formatWon } from '../utils/format';
 
@@ -40,26 +30,18 @@ interface SettingsViewProps {
   checkingHealth: boolean;
   hasDraft: boolean;
   inputHistory: InputHistoryItem[];
-  assetOverview: AssetOverview | null;
-  currentMonthExpense: number;
   onChangeSection: (section: MoreSection) => void;
   onSaveSettings: (next: AppSettings) => void;
   onAddCategory: (type: TransactionType, name: string) => void;
   onRemoveCategories: (type: TransactionType, names: string[]) => void;
   onAddPaymentMethod: (name: string) => void;
   onRemovePaymentMethods: (names: string[]) => void;
-  onCreateAsset: (payload: CreateAssetPayload) => Promise<boolean>;
-  onUpdateAsset: (id: number, payload: UpdateAssetPayload) => Promise<boolean>;
-  onDeleteAssets: (ids: number[]) => Promise<void>;
   onRefreshHealth: () => void;
   onClearDraft: () => void;
   onReuseHistory: (rawInput: string) => void;
   onDeleteHistoryItem: (id: string) => void;
   onClearHistory: () => void;
 }
-
-const BUDGET_PRESETS = [1_000_000, 1_500_000, 2_000_000, 3_000_000];
-const ASSET_TYPES: AssetType[] = ['BANK', 'CASH', 'PAY', 'SAVINGS', 'OTHER'];
 
 function formatHistoryTime(iso: string): string {
   const date = new Date(iso);
@@ -78,52 +60,28 @@ export function SettingsView({
   checkingHealth,
   hasDraft,
   inputHistory,
-  assetOverview,
-  currentMonthExpense,
   onChangeSection,
   onSaveSettings,
   onAddCategory,
   onRemoveCategories,
   onAddPaymentMethod,
   onRemovePaymentMethods,
-  onCreateAsset,
-  onUpdateAsset,
-  onDeleteAssets,
   onRefreshHealth,
   onClearDraft,
   onReuseHistory,
   onDeleteHistoryItem,
   onClearHistory,
 }: SettingsViewProps) {
-  // Budget state
-  const [budgetInput, setBudgetInput] = useState(
-    settings.monthlyBudget > 0 ? String(settings.monthlyBudget) : ''
-  );
-
-  // Payment manage state
   const [addingPayment, setAddingPayment] = useState(false);
   const [newPayment, setNewPayment] = useState('');
   const [deletingPayments, setDeletingPayments] = useState(false);
   const [selectedPayments, setSelectedPayments] = useState<string[]>([]);
 
-  // Category manage state
   const [catTab, setCatTab] = useState<TransactionType>('EXPENSE');
   const [addingCategory, setAddingCategory] = useState(false);
   const [newCategory, setNewCategory] = useState('');
   const [deletingCategories, setDeletingCategories] = useState(false);
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
-
-  // Asset manage state
-  const [addingAsset, setAddingAsset] = useState(false);
-  const [assetType, setAssetType] = useState<AssetType>('BANK');
-  const [assetName, setAssetName] = useState('');
-  const [assetBalance, setAssetBalance] = useState('');
-  const [assetMemo, setAssetMemo] = useState('');
-  const [savingAsset, setSavingAsset] = useState(false);
-  const [editingAssetId, setEditingAssetId] = useState<number | null>(null);
-  const [editAssetForm, setEditAssetForm] = useState<UpdateAssetPayload>({});
-  const [deletingAssets, setDeletingAssets] = useState(false);
-  const [selectedAssetIds, setSelectedAssetIds] = useState<number[]>([]);
 
   function goBackToMenu() {
     setAddingPayment(false);
@@ -132,10 +90,6 @@ export function SettingsView({
     setAddingCategory(false);
     setDeletingCategories(false);
     setSelectedCategories([]);
-    setAddingAsset(false);
-    setEditingAssetId(null);
-    setDeletingAssets(false);
-    setSelectedAssetIds([]);
     onChangeSection('menu');
   }
 
@@ -152,463 +106,7 @@ export function SettingsView({
     );
   }
 
-  // ==================== 1. ASSETS SUB-SCREEN ====================
-  if (section === 'assets') {
-    const assets = assetOverview?.assets ?? [];
-    const totalBalance = assetOverview?.totalBalance ?? 0;
-
-    const byType = ASSET_TYPES.map((type) => ({
-      type,
-      label: ASSET_TYPE_LABELS[type],
-      total: assets.filter((a) => a.type === type).reduce((sum, a) => sum + a.balance, 0),
-    })).filter((g) => g.total > 0);
-
-    async function handleCreateAsset(e: FormEvent) {
-      e.preventDefault();
-      const trimmedName = assetName.trim();
-      const numericBalance = Number(assetBalance.replace(/[^\d]/g, ''));
-      if (!trimmedName || Number.isNaN(numericBalance) || numericBalance < 0) return;
-
-      setSavingAsset(true);
-      const ok = await onCreateAsset({
-        type: assetType,
-        name: trimmedName,
-        balance: numericBalance,
-        memo: assetMemo.trim() || undefined,
-      });
-      setSavingAsset(false);
-      if (ok) {
-        setAssetName('');
-        setAssetBalance('');
-        setAssetMemo('');
-        setAddingAsset(false);
-      }
-    }
-
-    function startEditAsset(asset: Asset) {
-      setEditingAssetId(asset.id);
-      setEditAssetForm({
-        type: asset.type,
-        name: asset.name,
-        balance: asset.balance,
-        memo: asset.memo ?? '',
-      });
-    }
-
-    async function saveEditAsset(id: number) {
-      setSavingAsset(true);
-      const ok = await onUpdateAsset(id, editAssetForm);
-      setSavingAsset(false);
-      if (ok) {
-        setEditingAssetId(null);
-      }
-    }
-
-    async function confirmDeleteAssets() {
-      if (selectedAssetIds.length === 0) return;
-      if (!window.confirm(`선택한 자산 ${selectedAssetIds.length}건을 삭제할까요?`)) return;
-      await onDeleteAssets(selectedAssetIds);
-      setSelectedAssetIds([]);
-      setDeletingAssets(false);
-    }
-
-    return (
-      <div className="settings-stack">
-        <SubHeader title="자산 관리" />
-
-        <section className="asset-hero">
-          <span className="asset-hero-label">총 보유 자산 ({assets.length}개)</span>
-          <strong className="asset-hero-value">{formatWon(totalBalance)}</strong>
-          {byType.length > 0 && (
-            <div className="asset-type-summary">
-              {byType.map((g) => (
-                <div key={g.type} className="asset-type-pill">
-                  <span>{g.label}</span>
-                  <strong>{formatWon(g.total)}</strong>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-
-        <section className="card">
-          <div className="manage-toolbar">
-            <h3>보유 자산 목록</h3>
-            <div className="manage-toolbar-actions">
-              {!deletingAssets ? (
-                <>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    onClick={() => {
-                      setAddingAsset((prev) => !prev);
-                      setEditingAssetId(null);
-                    }}
-                  >
-                    <Plus size={14} />
-                    <span>추가</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    disabled={assets.length === 0}
-                    onClick={() => {
-                      setAddingAsset(false);
-                      setEditingAssetId(null);
-                      setDeletingAssets(true);
-                      setSelectedAssetIds([]);
-                    }}
-                  >
-                    <Trash2 size={14} />
-                    <span>삭제</span>
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    className="btn btn-danger btn-sm"
-                    disabled={selectedAssetIds.length === 0}
-                    onClick={() => void confirmDeleteAssets()}
-                  >
-                    선택 삭제 ({selectedAssetIds.length})
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => {
-                      setDeletingAssets(false);
-                      setSelectedAssetIds([]);
-                    }}
-                  >
-                    완료
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-
-          {addingAsset && (
-            <form onSubmit={(e) => void handleCreateAsset(e)} className="add-panel">
-              <div className="preset-row">
-                {ASSET_TYPES.map((t) => (
-                  <button
-                    key={t}
-                    type="button"
-                    className={`chip-btn ${assetType === t ? 'active' : ''}`}
-                    onClick={() => setAssetType(t)}
-                  >
-                    {ASSET_TYPE_LABELS[t]}
-                  </button>
-                ))}
-              </div>
-              <div className="draft-grid top-gap">
-                <label className="field">
-                  <span>자산명</span>
-                  <input
-                    type="text"
-                    required
-                    maxLength={80}
-                    placeholder="예: 카카오뱅크, 지갑 현금, 카카오페이"
-                    value={assetName}
-                    onChange={(e) => setAssetName(e.target.value)}
-                  />
-                </label>
-                <label className="field">
-                  <span>현재 잔액 (원)</span>
-                  <input
-                    type="number"
-                    required
-                    min={0}
-                    step={1000}
-                    placeholder="예: 1500000"
-                    value={assetBalance}
-                    onChange={(e) => setAssetBalance(e.target.value)}
-                  />
-                </label>
-              </div>
-              <label className="field top-gap">
-                <span>메모 (선택)</span>
-                <input
-                  type="text"
-                  maxLength={200}
-                  placeholder="예: 비상금, 생활비 통장"
-                  value={assetMemo}
-                  onChange={(e) => setAssetMemo(e.target.value)}
-                />
-              </label>
-              <div className="inline-edit-actions">
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => setAddingAsset(false)}
-                >
-                  취소
-                </button>
-                <button type="submit" className="btn btn-primary btn-sm" disabled={savingAsset}>
-                  <Check size={14} />
-                  <span>{savingAsset ? '저장 중...' : '자산 등록'}</span>
-                </button>
-              </div>
-            </form>
-          )}
-
-          {assets.length === 0 ? (
-            <div className="empty-compact">
-              등록된 자산이 없습니다. 상단 <strong>추가</strong> 버튼을 눌러 계좌, 현금, 카카오페이
-              등을 등록해 보세요.
-            </div>
-          ) : (
-            <ul className="manage-list">
-              {assets.map((asset) => {
-                const isEditing = editingAssetId === asset.id;
-                const checked = selectedAssetIds.includes(asset.id);
-
-                if (isEditing) {
-                  return (
-                    <li key={asset.id} className="manage-list-item editing">
-                      <div className="draft-grid">
-                        <label className="field">
-                          <span>유형</span>
-                          <select
-                            value={editAssetForm.type ?? asset.type}
-                            onChange={(e) =>
-                              setEditAssetForm({
-                                ...editAssetForm,
-                                type: e.target.value as AssetType,
-                              })
-                            }
-                          >
-                            {ASSET_TYPES.map((t) => (
-                              <option key={t} value={t}>
-                                {ASSET_TYPE_LABELS[t]}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        <label className="field">
-                          <span>자산명</span>
-                          <input
-                            type="text"
-                            value={editAssetForm.name ?? ''}
-                            onChange={(e) =>
-                              setEditAssetForm({ ...editAssetForm, name: e.target.value })
-                            }
-                          />
-                        </label>
-                        <label className="field">
-                          <span>잔액 (원)</span>
-                          <input
-                            type="number"
-                            min={0}
-                            value={editAssetForm.balance ?? 0}
-                            onChange={(e) =>
-                              setEditAssetForm({
-                                ...editAssetForm,
-                                balance: Number(e.target.value),
-                              })
-                            }
-                          />
-                        </label>
-                        <label className="field">
-                          <span>메모</span>
-                          <input
-                            type="text"
-                            value={editAssetForm.memo ?? ''}
-                            onChange={(e) =>
-                              setEditAssetForm({ ...editAssetForm, memo: e.target.value })
-                            }
-                          />
-                        </label>
-                      </div>
-                      <div className="inline-edit-actions">
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-sm"
-                          onClick={() => setEditingAssetId(null)}
-                        >
-                          취소
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-primary btn-sm"
-                          disabled={savingAsset}
-                          onClick={() => void saveEditAsset(asset.id)}
-                        >
-                          <Check size={14} /> 저장
-                        </button>
-                      </div>
-                    </li>
-                  );
-                }
-
-                return (
-                  <li key={asset.id} className="manage-list-item">
-                    <div className="manage-item-left">
-                      {deletingAssets && (
-                        <input
-                          type="checkbox"
-                          className="item-checkbox"
-                          checked={checked}
-                          onChange={(e) => {
-                            if (e.target.checked) {
-                              setSelectedAssetIds((prev) => [...prev, asset.id]);
-                            } else {
-                              setSelectedAssetIds((prev) => prev.filter((id) => id !== asset.id));
-                            }
-                          }}
-                        />
-                      )}
-                      <div>
-                        <div className="entry-top">
-                          <span className="cat-badge">{ASSET_TYPE_LABELS[asset.type]}</span>
-                          <strong className="manage-item-name">{asset.name}</strong>
-                        </div>
-                        {asset.memo && <p className="manage-item-memo">{asset.memo}</p>}
-                      </div>
-                    </div>
-
-                    <div className="manage-item-right">
-                      <strong className="asset-balance-text">{formatWon(asset.balance)}</strong>
-                      {!deletingAssets && (
-                        <button
-                          type="button"
-                          className="icon-btn"
-                          onClick={() => startEditAsset(asset)}
-                          aria-label="자산 수정"
-                          title="잔액/정보 수정"
-                        >
-                          <Pencil size={14} />
-                        </button>
-                      )}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
-      </div>
-    );
-  }
-
-  // ==================== 2. BUDGET SUB-SCREEN ====================
-  if (section === 'budget') {
-    const budgetUsagePct =
-      settings.monthlyBudget > 0
-        ? Math.round((currentMonthExpense / settings.monthlyBudget) * 100)
-        : null;
-    const remaining = settings.monthlyBudget - currentMonthExpense;
-
-    function handleBudgetSubmit(e: FormEvent) {
-      e.preventDefault();
-      const numeric = Number(budgetInput.replace(/[^\d]/g, '')) || 0;
-      onSaveSettings({
-        ...settings,
-        monthlyBudget: numeric,
-      });
-    }
-
-    return (
-      <div className="settings-stack">
-        <SubHeader title="예산 관리" />
-
-        <section className="card">
-          <div className="card-header">
-            <div className="card-title-row">
-              <Wallet className="icon-accent" size={18} />
-              <h2>월 목표 예산</h2>
-            </div>
-            {settings.monthlyBudget > 0 && (
-              <span className="badge-pill">{formatWon(settings.monthlyBudget)}</span>
-            )}
-          </div>
-
-          <form onSubmit={handleBudgetSubmit} className="setting-form">
-            <div className="setting-input-row">
-              <input
-                type="number"
-                min={0}
-                step={10000}
-                placeholder="예: 1500000 (0이면 미설정)"
-                value={budgetInput}
-                onChange={(e) => setBudgetInput(e.target.value)}
-              />
-              <button type="submit" className="btn btn-primary btn-sm">
-                <Check size={14} />
-                <span>저장</span>
-              </button>
-            </div>
-            <div className="preset-row">
-              {BUDGET_PRESETS.map((val) => (
-                <button
-                  key={val}
-                  type="button"
-                  className={`chip-btn ${settings.monthlyBudget === val ? 'active' : ''}`}
-                  onClick={() => {
-                    setBudgetInput(String(val));
-                    onSaveSettings({ ...settings, monthlyBudget: val });
-                  }}
-                >
-                  {val / 10_000}만원
-                </button>
-              ))}
-              {settings.monthlyBudget > 0 && (
-                <button
-                  type="button"
-                  className="chip-btn"
-                  onClick={() => {
-                    setBudgetInput('');
-                    onSaveSettings({ ...settings, monthlyBudget: 0 });
-                  }}
-                >
-                  예산 해제
-                </button>
-              )}
-            </div>
-          </form>
-        </section>
-
-        {budgetUsagePct !== null && (
-          <section className="card">
-            <div className="card-header">
-              <h2>이번 달 예산 현황</h2>
-              <strong className={budgetUsagePct > 100 ? 'expense' : 'income'}>
-                {budgetUsagePct}% 사용
-              </strong>
-            </div>
-            <div className="bar-track">
-              <div
-                className="bar-fill"
-                style={{
-                  width: `${Math.min(budgetUsagePct, 100)}%`,
-                  background: budgetUsagePct > 100 ? 'var(--expense)' : undefined,
-                }}
-              />
-            </div>
-            <dl className="status-dl top-gap">
-              <div>
-                <dt>월 목표 예산</dt>
-                <dd>{formatWon(settings.monthlyBudget)}</dd>
-              </div>
-              <div>
-                <dt>이번 달 지출</dt>
-                <dd className="expense">{formatWon(currentMonthExpense)}</dd>
-              </div>
-              <div>
-                <dt>{remaining >= 0 ? '남은 예산' : '초과 금액'}</dt>
-                <dd className={remaining >= 0 ? 'income' : 'expense'}>
-                  {formatWon(Math.abs(remaining))}
-                </dd>
-              </div>
-            </dl>
-          </section>
-        )}
-      </div>
-    );
-  }
-
-  // ==================== 3. PAYMENT METHODS SUB-SCREEN ====================
+  // ==================== PAYMENT METHODS SUB-SCREEN ====================
   if (section === 'payments') {
     function handleAddPaymentSubmit(e: FormEvent) {
       e.preventDefault();
@@ -635,7 +133,6 @@ export function SettingsView({
       <div className="settings-stack">
         <SubHeader title="결제수단 관리" />
 
-        {/* Dedicated Default Payment Selector */}
         <section className="card">
           <div className="card-header">
             <h2>기본 결제수단</h2>
@@ -657,7 +154,6 @@ export function SettingsView({
           </label>
         </section>
 
-        {/* Payment Method List with Separate Add & Delete Buttons */}
         <section className="card">
           <div className="manage-toolbar">
             <h3>결제수단 목록 ({settings.paymentMethods.length})</h3>
@@ -762,7 +258,7 @@ export function SettingsView({
     );
   }
 
-  // ==================== 4. CATEGORIES SUB-SCREEN ====================
+  // ==================== CATEGORIES SUB-SCREEN ====================
   if (section === 'categories') {
     const activeCategories =
       catTab === 'EXPENSE' ? settings.expenseCategories : settings.incomeCategories;
@@ -926,7 +422,7 @@ export function SettingsView({
     );
   }
 
-  // ==================== 5. INPUT HISTORY SUB-SCREEN ====================
+  // ==================== INPUT HISTORY SUB-SCREEN ====================
   if (section === 'history') {
     return (
       <div className="settings-stack">
@@ -998,66 +494,14 @@ export function SettingsView({
     );
   }
 
-  // ==================== 0. MORE MAIN MENU ====================
+  // ==================== MORE MAIN MENU ====================
   return (
     <div className="settings-stack">
       <header className="section-title-block">
         <h2>더보기</h2>
-        <p>자산·예산·분류 설정과 입력 기록을 관리합니다.</p>
+        <p>결제수단·카테고리 설정과 입력 기록을 관리합니다.</p>
       </header>
 
-      {/* Finance Menu Group */}
-      <section className="card menu-card">
-        <button
-          type="button"
-          className="menu-row"
-          onClick={() => onChangeSection('assets')}
-        >
-          <div className="menu-row-left">
-            <span className="menu-icon blue">
-              <Landmark size={18} />
-            </span>
-            <div className="menu-text">
-              <strong>자산</strong>
-              <span>계좌, 현금, 카카오페이 등 보유 현금성 자산</span>
-            </div>
-          </div>
-          <div className="menu-row-right">
-            <span className="menu-value">
-              {assetOverview && assetOverview.assetCount > 0
-                ? formatWon(assetOverview.totalBalance)
-                : '등록'}
-            </span>
-            <ChevronRight size={17} />
-          </div>
-        </button>
-
-        <div className="menu-divider" />
-
-        <button
-          type="button"
-          className="menu-row"
-          onClick={() => onChangeSection('budget')}
-        >
-          <div className="menu-row-left">
-            <span className="menu-icon green">
-              <Wallet size={18} />
-            </span>
-            <div className="menu-text">
-              <strong>예산</strong>
-              <span>월 목표 지출 예산 설정 및 현황</span>
-            </div>
-          </div>
-          <div className="menu-row-right">
-            <span className="menu-value">
-              {settings.monthlyBudget > 0 ? formatWon(settings.monthlyBudget) : '미설정'}
-            </span>
-            <ChevronRight size={17} />
-          </div>
-        </button>
-      </section>
-
-      {/* Classification & History Menu Group */}
       <section className="card menu-card">
         <button
           type="button"
@@ -1126,7 +570,6 @@ export function SettingsView({
         </button>
       </section>
 
-      {/* Display & Draft */}
       <section className="card">
         <div className="setting-row">
           <div className="setting-row-info">
@@ -1170,7 +613,6 @@ export function SettingsView({
         </div>
       </section>
 
-      {/* Server & AI Usage Status */}
       <section className="card">
         <div className="card-header">
           <div className="card-title-row">
@@ -1214,12 +656,11 @@ export function SettingsView({
         </dl>
       </section>
 
-      {/* App Info */}
       <section className="card app-info-card">
         <div className="setting-row">
           <div className="setting-row-info">
             <strong>AI-ledger</strong>
-            <span>v0.6.0 · LLM 대화형 가계부</span>
+            <span>v0.6.1 · LLM 대화형 가계부</span>
           </div>
           <a
             href="https://github.com/wooseok94/AI-ledger"

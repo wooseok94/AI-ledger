@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, CheckCircle2, Wallet } from 'lucide-react';
 import { ledgerApi, type PeriodQuery } from './api/ledgerApi';
+import { AssetsView } from './components/AssetsView';
 import { BottomNav } from './components/BottomNav';
+import { BudgetView } from './components/BudgetView';
 import { EntryList } from './components/EntryList';
 import { InputBottomSheet } from './components/InputBottomSheet';
 import { SettingsView } from './components/SettingsView';
@@ -495,7 +497,7 @@ export default function App() {
           </div>
         )}
 
-        {activeTab === 'stats' ? (
+        {activeTab === 'stats' && (
           <>
             <StatsDashboard
               period={period}
@@ -515,8 +517,14 @@ export default function App() {
                 setSelectedMonth(m);
                 setPeriod('MONTHLY');
               }}
-              onOpenBudgetSetting={() => openMoreSection('budget')}
-              onOpenAssets={() => openMoreSection('assets')}
+              onOpenBudgetSetting={() => {
+                setSheetOpen(false);
+                setActiveTab('budget');
+              }}
+              onOpenAssets={() => {
+                setSheetOpen(false);
+                setActiveTab('assets');
+              }}
             />
 
             <EntryList
@@ -531,7 +539,28 @@ export default function App() {
               onDelete={handleDeleteEntry}
             />
           </>
-        ) : (
+        )}
+
+        {activeTab === 'assets' && (
+          <AssetsView
+            assetOverview={assetOverview}
+            onCreateAsset={handleCreateAsset}
+            onUpdateAsset={handleUpdateAsset}
+            onDeleteAssets={handleDeleteAssets}
+          />
+        )}
+
+        {activeTab === 'budget' && (
+          <BudgetView
+            monthlyBudget={settings.monthlyBudget}
+            currentMonthExpense={currentMonthExpense}
+            onSaveMonthlyBudget={(budget) =>
+              handleSaveSettings({ ...settings, monthlyBudget: budget })
+            }
+          />
+        )}
+
+        {activeTab === 'more' && (
           <SettingsView
             section={moreSection}
             settings={settings}
@@ -539,17 +568,12 @@ export default function App() {
             checkingHealth={checkingHealth}
             hasDraft={hasDraft}
             inputHistory={inputHistory}
-            assetOverview={assetOverview}
-            currentMonthExpense={currentMonthExpense}
             onChangeSection={setMoreSection}
             onSaveSettings={handleSaveSettings}
             onAddCategory={handleAddCategory}
             onRemoveCategories={handleRemoveCategories}
             onAddPaymentMethod={handleAddPaymentMethod}
             onRemovePaymentMethods={handleRemovePaymentMethods}
-            onCreateAsset={handleCreateAsset}
-            onUpdateAsset={handleUpdateAsset}
-            onDeleteAssets={handleDeleteAssets}
             onRefreshHealth={() => void refreshHealth()}
             onClearDraft={handleClearDraft}
             onReuseHistory={handleReuseHistory}
