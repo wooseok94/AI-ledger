@@ -1,7 +1,7 @@
 export type TransactionType = 'EXPENSE' | 'INCOME';
-export type StatsPeriod = 'DAILY' | 'MONTHLY' | 'YEARLY';
+export type StatsPeriod = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY';
 export type ActiveTab = 'stats' | 'assets' | 'budget' | 'more';
-export type MoreSection = 'menu' | 'payments' | 'categories' | 'history';
+export type MoreSection = 'menu' | 'assets' | 'payments' | 'categories' | 'history';
 export type AssetType = 'DEPOSIT' | 'SAVINGS' | 'CASH' | 'PAY' | 'OTHER';
 
 export interface Asset {
@@ -18,6 +18,7 @@ export interface Asset {
 
 export interface AssetOverview {
   totalBalance: number;
+  allTotalBalance: number;
   includedCount: number;
   assetCount: number;
   assets: Asset[];
@@ -142,6 +143,7 @@ export interface AppSettings {
   paymentMethods: string[];
   expenseCategories: string[];
   incomeCategories: string[];
+  showNetBalance: boolean;
   darkMode: boolean;
 }
 

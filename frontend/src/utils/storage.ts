@@ -18,6 +18,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   paymentMethods: [...DEFAULT_PAYMENT_METHODS],
   expenseCategories: [...DEFAULT_EXPENSE_CATEGORIES],
   incomeCategories: [...DEFAULT_INCOME_CATEGORIES],
+  showNetBalance: true,
   darkMode: false,
 };
 
@@ -63,6 +64,7 @@ export function loadSettings(): AppSettings {
       paymentMethods,
       expenseCategories: normalizeStringList(parsed.expenseCategories, DEFAULT_EXPENSE_CATEGORIES),
       incomeCategories: normalizeStringList(parsed.incomeCategories, DEFAULT_INCOME_CATEGORIES),
+      showNetBalance: parsed.showNetBalance !== false,
       darkMode: Boolean(parsed.darkMode),
     };
   } catch {

@@ -9,6 +9,7 @@ interface ParsedDraftListProps {
   expenseCategories: string[];
   incomeCategories: string[];
   paymentMethods: string[];
+  incomeAssetNames: string[];
   defaultPaymentMethod: string;
   onChange: (next: ParsedLedgerEntry[]) => void;
   onAddCategory: (type: TransactionType, name: string) => void;
@@ -23,6 +24,7 @@ export function ParsedDraftList({
   expenseCategories,
   incomeCategories,
   paymentMethods,
+  incomeAssetNames,
   defaultPaymentMethod,
   onChange,
   onAddCategory,
@@ -30,6 +32,11 @@ export function ParsedDraftList({
   onOpenChatAppend,
   onSave,
 }: ParsedDraftListProps) {
+  const incomeOptions =
+    incomeAssetNames.length > 0
+      ? Array.from(new Set([...incomeAssetNames, '계좌이체', '현금']))
+      : paymentMethods;
+
   function updateItem<K extends keyof ParsedLedgerEntry>(
     index: number,
     field: K,
@@ -42,6 +49,11 @@ export function ParsedDraftList({
         const categories = value === 'INCOME' ? incomeCategories : expenseCategories;
         if (!categories.includes(updated.category)) {
           updated.category = categories[0] ?? '기타';
+        }
+        if (value === 'INCOME' && incomeAssetNames.length > 0 && !incomeOptions.includes(updated.paymentMethod)) {
+          updated.paymentMethod = incomeAssetNames[0];
+        } else if (value === 'EXPENSE' && !paymentMethods.includes(updated.paymentMethod)) {
+          updated.paymentMethod = defaultPaymentMethod;
         }
       }
       return updated;
@@ -91,8 +103,8 @@ export function ParsedDraftList({
       ) : (
         <div className="draft-list">
           {drafts.map((entry, idx) => {
-            const categories =
-              entry.type === 'INCOME' ? incomeCategories : expenseCategories;
+            const isIncome = entry.type === 'INCOME';
+            const categories = isIncome ? incomeCategories : expenseCategories;
 
             return (
               <div key={idx} className="draft-row">
@@ -164,12 +176,12 @@ export function ParsedDraftList({
                   </label>
 
                   <label className="field">
-                    <span>결제수단</span>
+                    <span>{isIncome ? '입금 자산' : '결제수단'}</span>
                     <CreatableSelect
                       value={entry.paymentMethod}
-                      options={paymentMethods}
-                      addLabel="결제수단 추가"
-                      placeholder="새 결제수단명"
+                      options={isIncome ? incomeOptions : paymentMethods}
+                      addLabel={isIncome ? '입금 자산 입력' : '결제수단 추가'}
+                      placeholder={isIncome ? '예: 카카오뱅크' : '새 결제수단명'}
                       onChange={(val) => updateItem(idx, 'paymentMethod', val)}
                       onAddOption={onAddPaymentMethod}
                     />

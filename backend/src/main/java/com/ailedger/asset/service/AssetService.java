@@ -41,13 +41,16 @@ public class AssetService {
 
 	public AssetOverviewResponse getOverview() {
 		List<Asset> assets = assetRepository.findAllByOrderByBalanceDescIdAsc();
+		long allTotalBalance = assets.stream()
+				.mapToLong(Asset::getBalance)
+				.sum();
 		long totalBalance = assets.stream()
 				.filter(Asset::isIncludedInTotal)
 				.mapToLong(Asset::getBalance)
 				.sum();
 		int includedCount = (int) assets.stream().filter(Asset::isIncludedInTotal).count();
 		List<AssetResponse> responses = assets.stream().map(AssetResponse::from).toList();
-		return new AssetOverviewResponse(totalBalance, includedCount, responses.size(), responses);
+		return new AssetOverviewResponse(totalBalance, allTotalBalance, includedCount, responses.size(), responses);
 	}
 
 	@Transactional

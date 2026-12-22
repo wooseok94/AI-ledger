@@ -32,6 +32,13 @@ AI-ledger/
 
 ## 버전 히스토리 (Changelog)
 
+### `v0.8.0` *(2026-12-22)*
+- **`통계` 탭 고도화**: `주별(WEEKLY)` 기간 조회 API·UI 추가 (`일별 | 주별 | 월별 | 년별`), 히어로 카드 간소화(타이틀·순수지 라벨·보유자산 바 제거) 및 `더보기`에서 순수지 표시 ON/OFF 토글 지원
+- **거래 내역 필터링**: 유형(`전체 | 지출 | 수입`)·카테고리 필터 버튼 및 카테고리별 지출 바 터치 연동
+- **수입 `입금 자산` 분리**: 지출은 `결제수단`, 수입은 등록된 자산 목록(`입금 자산`)으로 구분 입력·수정
+- **`자산` 탭 4개 보기 개편**: 목록 체크박스·설정 아이콘 제거 후 **`총` | `예금` | `적금` | `선택한 자산`** 탭 제공 (`선택한 자산` 전용 선택 패널 + DB 저장)
+- **`더보기 → 자산 관리` 이동 & 잔액 잠금 보호**: 자산 수정 시 잔액 입력란 기본 비활성화(`disabled`) → 잠금 해제 아이콘 클릭 시 수정 활성화 및 `잔액 수정 사유` 입력란 표시
+
 ### `v0.7.0` *(2026-12-22)*
 - **`자산` 화면 3단계 개편**: 조회 화면(체크박스 합산 + ⚙️ 설정 아이콘) / 자산 상세 화면(수입·지출 내역 + 잔액 수정 기록) / 자산 관리 화면(추가·수정·선택 삭제)
 - **자산 유형 개편**: `예금(DEPOSIT)`, `적금(SAVINGS)`, `현금(CASH)`, `페이 계좌(PAY)`, `기타(OTHER)`
@@ -87,10 +94,10 @@ AI-ledger/
 | `GET` | `/api/health` | 서버 상태 및 Gemini 설정 확인 |
 | `POST` | `/api/ledger/parse` | 자연어 문장 → 구조화된 거래 항목 후보 파싱 (Gemini API) |
 | `POST` | `/api/ledger/entries` | 거래 항목 단건/다건 저장 |
-| `GET` | `/api/ledger/entries?period=DAILY\|MONTHLY\|YEARLY` | 일별/월별/년별 거래 내역 조회 |
+| `GET` | `/api/ledger/entries?period=DAILY\|WEEKLY\|MONTHLY\|YEARLY` | 일별/주별/월별/년별 거래 내역 조회 |
 | `PATCH` | `/api/ledger/entries/{id}` | 거래 내역 수정 |
 | `DELETE` | `/api/ledger/entries/{id}` | 거래 내역 삭제 |
-| `GET` | `/api/ledger/summary?period=DAILY\|MONTHLY\|YEARLY` | 기간별 수입/지출 합계, 카테고리 집계, 연간 월별 추이 |
+| `GET` | `/api/ledger/summary?period=DAILY\|WEEKLY\|MONTHLY\|YEARLY` | 기간별 수입/지출 합계, 카테고리 집계, 연간 월별 추이 |
 | `GET` | `/api/assets` | 총 보유 자산 합계(체크된 항목 기준) 및 자산 목록 조회 |
 | `GET` | `/api/assets/{id}/timeline` | 특정 자산의 연동 수입·지출 내역 및 잔액 수정 이력 조회 |
 | `POST` | `/api/assets` | 보유 자산 등록 (`예금`, `적금`, `현금`, `페이 계좌`, `기타`) |

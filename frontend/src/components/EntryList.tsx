@@ -1,15 +1,22 @@
 import { useState } from 'react';
-import { Check, Pencil, Trash2, X } from 'lucide-react';
+import { Check, Filter, Pencil, Trash2, X } from 'lucide-react';
 import { CreatableSelect } from './CreatableSelect';
 import type { LedgerEntry, TransactionType, UpdateLedgerEntryPayload } from '../types/ledger';
 import { formatKoreanDate, formatWon } from '../utils/format';
 
+export type EntryTypeFilter = 'ALL' | TransactionType;
+
 interface EntryListProps {
   entries: LedgerEntry[];
   loading: boolean;
+  typeFilter: EntryTypeFilter;
+  categoryFilter: string | null;
   expenseCategories: string[];
   incomeCategories: string[];
   paymentMethods: string[];
+  incomeAssetNames: string[];
+  onChangeTypeFilter: (next: EntryTypeFilter) => void;
+  onChangeCategoryFilter: (next: string | null) => void;
   onAddCategory: (type: TransactionType, name: string) => void;
   onAddPaymentMethod: (name: string) => void;
   onUpdate: (id: number, payload: UpdateLedgerEntryPayload) => Promise<void>;
@@ -19,9 +26,14 @@ interface EntryListProps {
 export function EntryList({
   entries,
   loading,
+  typeFilter,
+  categoryFilter,
   expenseCategories,
   incomeCategories,
   paymentMethods,
+  incomeAssetNames,
+  onChangeTypeFilter,
+  onChangeCategoryFilter,
   onAddCategory,
   onAddPaymentMethod,
   onUpdate,
@@ -30,6 +42,7 @@ export function EntryList({
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editForm, setEditForm] = useState<UpdateLedgerEntryPayload>({});
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [filterPanelOpen, setFilterPanelOpen] = useState(false);
 
   function startEdit(entry: LedgerEntry) {
     setEditingId(entry.id);
@@ -66,25 +79,113 @@ export function EntryList({
     }
   }
 
-  const grouped = entries.reduce<Map<string, LedgerEntry[]>>((acc, entry) => {
+  const availableCategories = Array.from(
+    new Set(
+      entries
+        .filter((e) => typeFilter === 'ALL' || e.type === typeFilter)
+        .map((e) => e.category)
+    )
+  );
+
+  const filteredEntries = entries.filter((entry) => {
+    const matchType = typeFilter === 'ALL' || entry.type === typeFilter;
+    const matchCat = !categoryFilter || entry.category === categoryFilter;
+    return matchType && matchCat;
+  });
+
+  const activeFilterCount = (typeFilter !== 'ALL' ? 1 : 0) + (categoryFilter ? 1 : 0);
+
+  const grouped = filteredEntries.reduce<Map<string, LedgerEntry[]>>((acc, entry) => {
     const list = acc.get(entry.transactionDate) ?? [];
     list.push(entry);
     acc.set(entry.transactionDate, list);
     return acc;
   }, new Map());
 
+  const incomeOptions =
+    incomeAssetNames.length > 0
+      ? Array.from(new Set([...incomeAssetNames, '계좌이체', '현금']))
+      : paymentMethods;
+
   return (
     <section className="card entries-card" aria-label="거래 내역 목록">
       <div className="card-header">
-        <h2>거래 내역</h2>
-        <span className="hint-text">최신 날짜순</span>
+        <div className="card-title-row">
+          <h2>거래 내역</h2>
+          <span className="entry-count-badge">{filteredEntries.length}건</span>
+        </div>
+
+        <button
+          type="button"
+          className={`filter-toggle-btn ${activeFilterCount > 0 || filterPanelOpen ? 'active' : ''}`}
+          onClick={() => setFilterPanelOpen((prev) => !prev)}
+        >
+          <Filter size={13} />
+          <span>필터{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
+        </button>
       </div>
+
+      {(filterPanelOpen || activeFilterCount > 0) && (
+        <div className="entry-filter-bar">
+          <div className="filter-row">
+            {(['ALL', 'EXPENSE', 'INCOME'] as EntryTypeFilter[]).map((t) => (
+              <button
+                key={t}
+                type="button"
+                className={`chip-btn ${typeFilter === t ? 'active' : ''}`}
+                onClick={() => onChangeTypeFilter(t)}
+              >
+                {t === 'ALL' ? '전체' : t === 'EXPENSE' ? '지출' : '수입'}
+              </button>
+            ))}
+
+            {activeFilterCount > 0 && (
+              <button
+                type="button"
+                className="text-btn danger"
+                onClick={() => {
+                  onChangeTypeFilter('ALL');
+                  onChangeCategoryFilter(null);
+                }}
+              >
+                초기화
+              </button>
+            )}
+          </div>
+
+          {availableCategories.length > 0 && (
+            <div className="filter-row">
+              <button
+                type="button"
+                className={`chip-btn ${categoryFilter === null ? 'active' : ''}`}
+                onClick={() => onChangeCategoryFilter(null)}
+              >
+                전체 분류
+              </button>
+              {availableCategories.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  className={`chip-btn ${categoryFilter === cat ? 'active' : ''}`}
+                  onClick={() =>
+                    onChangeCategoryFilter(categoryFilter === cat ? null : cat)
+                  }
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {loading ? (
         <div className="empty-state">내역을 불러오는 중...</div>
-      ) : entries.length === 0 ? (
+      ) : filteredEntries.length === 0 ? (
         <div className="empty-state">
-          아직 기록된 내역이 없습니다. 하단 + 버튼을 눌러 대화하듯 입력해 보세요!
+          {entries.length === 0
+            ? '아직 기록된 내역이 없습니다. 하단 + 버튼을 눌러 대화하듯 입력해 보세요!'
+            : '선택한 필터 조건에 맞는 거래 내역이 없습니다.'}
         </div>
       ) : (
         <div className="date-groups">
@@ -113,8 +214,8 @@ export function EntryList({
 
                     if (isEditing) {
                       const editType = editForm.type ?? entry.type;
-                      const cats =
-                        editType === 'INCOME' ? incomeCategories : expenseCategories;
+                      const isIncome = editType === 'INCOME';
+                      const cats = isIncome ? incomeCategories : expenseCategories;
 
                       return (
                         <li key={entry.id} className="entry-item editing">
@@ -160,12 +261,12 @@ export function EntryList({
                               />
                             </label>
                             <label className="field">
-                              <span>결제수단</span>
+                              <span>{isIncome ? '입금 자산' : '결제수단'}</span>
                               <CreatableSelect
                                 value={editForm.paymentMethod ?? ''}
-                                options={paymentMethods}
-                                addLabel="결제수단 추가"
-                                placeholder="새 결제수단명"
+                                options={isIncome ? incomeOptions : paymentMethods}
+                                addLabel={isIncome ? '입금 자산 입력' : '결제수단 추가'}
+                                placeholder={isIncome ? '예: 카카오뱅크' : '새 결제수단명'}
                                 onChange={(val) => setEditForm({ ...editForm, paymentMethod: val })}
                                 onAddOption={onAddPaymentMethod}
                               />

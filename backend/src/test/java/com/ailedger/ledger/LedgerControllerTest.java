@@ -205,6 +205,16 @@ class LedgerControllerTest {
 				.andExpect(jsonPath("$.entryCount").value(1));
 
 		mockMvc.perform(get("/api/ledger/summary")
+						.param("period", "WEEKLY")
+						.param("date", "2026-12-22"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.period").value("WEEKLY"))
+				.andExpect(jsonPath("$.startDate").value("2026-12-21"))
+				.andExpect(jsonPath("$.endDate").value("2026-12-27"))
+				.andExpect(jsonPath("$.totalExpense").value(11000))
+				.andExpect(jsonPath("$.entryCount").value(1));
+
+		mockMvc.perform(get("/api/ledger/summary")
 						.param("period", "YEARLY")
 						.param("year", "2026"))
 				.andExpect(status().isOk())

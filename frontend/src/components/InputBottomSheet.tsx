@@ -11,6 +11,7 @@ interface InputBottomSheetProps {
   expenseCategories: string[];
   incomeCategories: string[];
   paymentMethods: string[];
+  incomeAssetNames: string[];
   defaultPaymentMethod: string;
   onClose: () => void;
   onChangeDraft: (next: ComposerDraftState) => void;
@@ -34,6 +35,7 @@ export function InputBottomSheet({
   expenseCategories,
   incomeCategories,
   paymentMethods,
+  incomeAssetNames,
   defaultPaymentMethod,
   onClose,
   onChangeDraft,
@@ -221,6 +223,7 @@ export function InputBottomSheet({
               expenseCategories={expenseCategories}
               incomeCategories={incomeCategories}
               paymentMethods={paymentMethods}
+              incomeAssetNames={incomeAssetNames}
               defaultPaymentMethod={defaultPaymentMethod}
               onChange={(nextEntries: ParsedLedgerEntry[]) =>
                 onChangeDraft({

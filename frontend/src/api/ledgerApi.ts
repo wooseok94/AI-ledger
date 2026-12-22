@@ -33,7 +33,7 @@ export interface ParseOptions {
 function buildPeriodParams(query: PeriodQuery): string {
   const params = new URLSearchParams();
   params.set('period', query.period);
-  if (query.period === 'DAILY' && query.date) {
+  if ((query.period === 'DAILY' || query.period === 'WEEKLY') && query.date) {
     params.set('date', query.date);
   }
   if (query.year !== undefined) {

@@ -53,3 +53,23 @@ export function shiftIsoDate(isoDate: string, deltaDays: number): string {
   const nd = String(date.getDate()).padStart(2, '0');
   return `${ny}-${nm}-${nd}`;
 }
+
+export function getWeekBounds(isoDate: string): { start: string; end: string } {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const date = new Date(y, m - 1, d);
+  const day = date.getDay(); // 0 = Sun, 1 = Mon, ...
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  const start = shiftIsoDate(isoDate, diffToMonday);
+  const end = shiftIsoDate(start, 6);
+  return { start, end };
+}
+
+export function formatWeekRange(isoDate: string): string {
+  const { start, end } = getWeekBounds(isoDate);
+  const [sy, sm, sd] = start.split('-').map(Number);
+  const [ey, em, ed] = end.split('-').map(Number);
+  if (sy !== ey) {
+    return `${sy}.${sm}.${sd} ~ ${ey}.${em}.${ed}`;
+  }
+  return `${sm}월 ${sd}일 ~ ${em}월 ${ed}일`;
+}

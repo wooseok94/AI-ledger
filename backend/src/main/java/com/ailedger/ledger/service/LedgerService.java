@@ -15,9 +15,11 @@ import com.ailedger.ledger.dto.ParseLedgerResponse;
 import com.ailedger.ledger.dto.ParsedLedgerEntry;
 import com.ailedger.ledger.dto.UpdateLedgerEntryRequest;
 import com.ailedger.ledger.repository.LedgerEntryRepository;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
+import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -202,6 +204,17 @@ public class LedgerService {
 						targetDate,
 						targetDate.getYear(),
 						targetDate.getMonthValue());
+			}
+			case WEEKLY -> {
+				LocalDate anchor = date != null ? date : today;
+				LocalDate weekStart = anchor.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+				LocalDate weekEnd = weekStart.plusDays(6);
+				yield new DateRange(
+						StatsPeriod.WEEKLY,
+						weekStart,
+						weekEnd,
+						weekStart.getYear(),
+						weekStart.getMonthValue());
 			}
 			case MONTHLY -> {
 				int resolvedYear = year != null ? year : today.getYear();

@@ -4,7 +4,7 @@ import { ledgerApi, type PeriodQuery } from './api/ledgerApi';
 import { AssetsView } from './components/AssetsView';
 import { BottomNav } from './components/BottomNav';
 import { BudgetView } from './components/BudgetView';
-import { EntryList } from './components/EntryList';
+import { EntryList, type EntryTypeFilter } from './components/EntryList';
 import { InputBottomSheet } from './components/InputBottomSheet';
 import { SettingsView } from './components/SettingsView';
 import { StatsDashboard } from './components/StatsDashboard';
@@ -25,7 +25,7 @@ import type {
   UpdateAssetPayload,
   UpdateLedgerEntryPayload,
 } from './types/ledger';
-import { getTodayIso, shiftIsoDate } from './utils/format';
+import { getTodayIso, getWeekBounds, shiftIsoDate } from './utils/format';
 import {
   EMPTY_DRAFT,
   loadComposerDraft,
@@ -49,6 +49,9 @@ export default function App() {
   const [selectedYear, setSelectedYear] = useState(todayYear);
   const [selectedMonth, setSelectedMonth] = useState(todayMonth);
 
+  const [entryTypeFilter, setEntryTypeFilter] = useState<EntryTypeFilter>('ALL');
+  const [entryCategoryFilter, setEntryCategoryFilter] = useState<string | null>(null);
+
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
   const [composerDraft, setComposerDraft] = useState<ComposerDraftState>(() => loadComposerDraft());
   const [inputHistory, setInputHistory] = useState<InputHistoryItem[]>(() => loadInputHistory());
@@ -70,6 +73,8 @@ export default function App() {
   const hasDraft =
     composerDraft.message.trim().length > 0 ||
     (composerDraft.entries !== null && composerDraft.entries.length > 0);
+
+  const incomeAssetNames = (assetOverview?.assets ?? []).map((a) => a.name);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', settings.darkMode);
@@ -115,6 +120,9 @@ export default function App() {
   const buildCurrentQuery = useCallback((): PeriodQuery => {
     if (period === 'DAILY') {
       return { period: 'DAILY', date: selectedDate };
+    }
+    if (period === 'WEEKLY') {
+      return { period: 'WEEKLY', date: selectedDate };
     }
     if (period === 'YEARLY') {
       return { period: 'YEARLY', year: selectedYear };
@@ -176,6 +184,14 @@ export default function App() {
       setSelectedMonth(m);
       return;
     }
+    if (period === 'WEEKLY') {
+      const nextDate = shiftIsoDate(selectedDate, -7);
+      const [y, m] = nextDate.split('-').map(Number);
+      setSelectedDate(nextDate);
+      setSelectedYear(y);
+      setSelectedMonth(m);
+      return;
+    }
     if (period === 'YEARLY') {
       setSelectedYear((y) => y - 1);
       return;
@@ -191,6 +207,14 @@ export default function App() {
   function handleNextPeriod() {
     if (period === 'DAILY') {
       const nextDate = shiftIsoDate(selectedDate, 1);
+      const [y, m] = nextDate.split('-').map(Number);
+      setSelectedDate(nextDate);
+      setSelectedYear(y);
+      setSelectedMonth(m);
+      return;
+    }
+    if (period === 'WEEKLY') {
+      const nextDate = shiftIsoDate(selectedDate, 7);
       const [y, m] = nextDate.split('-').map(Number);
       setSelectedDate(nextDate);
       setSelectedYear(y);
@@ -220,9 +244,11 @@ export default function App() {
   const isCurrentPeriod =
     period === 'DAILY'
       ? selectedDate === todayIso
-      : period === 'MONTHLY'
-        ? selectedYear === todayYear && selectedMonth === todayMonth
-        : selectedYear === todayYear;
+      : period === 'WEEKLY'
+        ? getWeekBounds(selectedDate).start === getWeekBounds(todayIso).start
+        : period === 'MONTHLY'
+          ? selectedYear === todayYear && selectedMonth === todayMonth
+          : selectedYear === todayYear;
 
   function handleAddCategory(type: TransactionType, rawName: string) {
     const name = rawName.trim();
@@ -318,13 +344,31 @@ export default function App() {
         );
       }
 
-      if (payload.includedInTotal === undefined || payload.balance !== undefined || payload.name !== undefined) {
-        showToast('자산 정보를 수정했습니다.');
-      }
+      showToast('자산 정보를 수정했습니다.');
       return updated;
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : '자산 수정에 실패했습니다.');
       return null;
+    }
+  }
+
+  async function handleSaveSelectedAssets(selectedIds: number[]) {
+    const assets = assetOverview?.assets ?? [];
+    const selectedSet = new Set(selectedIds);
+    const updates = assets.filter((a) => a.includedInTotal !== selectedSet.has(a.id));
+    if (updates.length === 0) return;
+
+    setErrorMessage(null);
+    try {
+      await Promise.all(
+        updates.map((a) =>
+          ledgerApi.updateAsset(a.id, { includedInTotal: selectedSet.has(a.id) })
+        )
+      );
+      await loadAssets();
+      showToast('선택한 자산 구성을 저장했습니다.');
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : '선택한 자산 저장에 실패했습니다.');
     }
   }
 
@@ -343,11 +387,14 @@ export default function App() {
     setParsing(true);
     setErrorMessage(null);
     try {
+      const combinedPaymentHints = Array.from(
+        new Set([...settings.paymentMethods, ...incomeAssetNames])
+      );
       const result = await ledgerApi.parseMessage(message, {
         referenceDate: getTodayIso(),
         expenseCategories: settings.expenseCategories,
         incomeCategories: settings.incomeCategories,
-        paymentMethods: settings.paymentMethods,
+        paymentMethods: combinedPaymentHints,
         defaultPaymentMethod: settings.defaultPaymentMethod,
       });
 
@@ -406,7 +453,7 @@ export default function App() {
       const firstDate = saved[0]?.transactionDate;
       if (firstDate) {
         const [y, m] = firstDate.split('-').map(Number);
-        if (period === 'DAILY' && firstDate !== selectedDate) {
+        if ((period === 'DAILY' || period === 'WEEKLY') && firstDate !== selectedDate) {
           setSelectedDate(firstDate);
           setSelectedYear(y);
           setSelectedMonth(m);
@@ -534,11 +581,15 @@ export default function App() {
               selectedYear={selectedYear}
               selectedMonth={selectedMonth}
               summary={summary}
-              assetOverview={assetOverview}
               monthlyBudget={settings.monthlyBudget}
+              showNetBalance={settings.showNetBalance}
+              selectedCategoryFilter={entryCategoryFilter}
               loading={loadingStats}
               isCurrentPeriod={isCurrentPeriod}
-              onChangePeriod={setPeriod}
+              onChangePeriod={(nextPeriod) => {
+                setPeriod(nextPeriod);
+                setEntryCategoryFilter(null);
+              }}
               onPrev={handlePrevPeriod}
               onNext={handleNextPeriod}
               onResetToday={handleResetToday}
@@ -546,22 +597,30 @@ export default function App() {
                 setSelectedMonth(m);
                 setPeriod('MONTHLY');
               }}
+              onToggleCategoryFilter={(cat) => {
+                setEntryCategoryFilter((prev) => (prev === cat ? null : cat));
+                setEntryTypeFilter('EXPENSE');
+              }}
               onOpenBudgetSetting={() => {
                 setSheetOpen(false);
                 setActiveTab('budget');
-              }}
-              onOpenAssets={() => {
-                setSheetOpen(false);
-                setActiveTab('assets');
               }}
             />
 
             <EntryList
               entries={entries}
               loading={loadingStats}
+              typeFilter={entryTypeFilter}
+              categoryFilter={entryCategoryFilter}
               expenseCategories={settings.expenseCategories}
               incomeCategories={settings.incomeCategories}
               paymentMethods={settings.paymentMethods}
+              incomeAssetNames={incomeAssetNames}
+              onChangeTypeFilter={(next) => {
+                setEntryTypeFilter(next);
+                setEntryCategoryFilter(null);
+              }}
+              onChangeCategoryFilter={setEntryCategoryFilter}
               onAddCategory={handleAddCategory}
               onAddPaymentMethod={handleAddPaymentMethod}
               onUpdate={handleUpdateEntry}
@@ -573,9 +632,8 @@ export default function App() {
         {activeTab === 'assets' && (
           <AssetsView
             assetOverview={assetOverview}
-            onCreateAsset={handleCreateAsset}
-            onUpdateAsset={handleUpdateAsset}
-            onDeleteAssets={handleDeleteAssets}
+            onSaveSelectedAssets={handleSaveSelectedAssets}
+            onOpenAssetManage={() => openMoreSection('assets')}
           />
         )}
 
@@ -597,12 +655,16 @@ export default function App() {
             checkingHealth={checkingHealth}
             hasDraft={hasDraft}
             inputHistory={inputHistory}
+            assetOverview={assetOverview}
             onChangeSection={setMoreSection}
             onSaveSettings={handleSaveSettings}
             onAddCategory={handleAddCategory}
             onRemoveCategories={handleRemoveCategories}
             onAddPaymentMethod={handleAddPaymentMethod}
             onRemovePaymentMethods={handleRemovePaymentMethods}
+            onCreateAsset={handleCreateAsset}
+            onUpdateAsset={handleUpdateAsset}
+            onDeleteAssets={handleDeleteAssets}
             onRefreshHealth={() => void refreshHealth()}
             onClearDraft={handleClearDraft}
             onReuseHistory={handleReuseHistory}
@@ -625,6 +687,7 @@ export default function App() {
         expenseCategories={settings.expenseCategories}
         incomeCategories={settings.incomeCategories}
         paymentMethods={settings.paymentMethods}
+        incomeAssetNames={incomeAssetNames}
         defaultPaymentMethod={settings.defaultPaymentMethod}
         onClose={() => setSheetOpen(false)}
         onChangeDraft={setComposerDraft}

@@ -1,6 +1,6 @@
-import { ChevronLeft, ChevronRight, Landmark, RotateCcw, TrendingDown, TrendingUp } from 'lucide-react';
-import type { AssetOverview, LedgerSummary, StatsPeriod } from '../types/ledger';
-import { formatCompactWon, formatFullKoreanDate, formatWon } from '../utils/format';
+import { ChevronLeft, ChevronRight, RotateCcw, TrendingDown, TrendingUp } from 'lucide-react';
+import type { LedgerSummary, StatsPeriod } from '../types/ledger';
+import { formatCompactWon, formatFullKoreanDate, formatWeekRange, formatWon } from '../utils/format';
 
 interface StatsDashboardProps {
   period: StatsPeriod;
@@ -8,8 +8,9 @@ interface StatsDashboardProps {
   selectedYear: number;
   selectedMonth: number;
   summary: LedgerSummary | null;
-  assetOverview: AssetOverview | null;
   monthlyBudget: number;
+  showNetBalance: boolean;
+  selectedCategoryFilter: string | null;
   loading: boolean;
   isCurrentPeriod: boolean;
   onChangePeriod: (period: StatsPeriod) => void;
@@ -17,12 +18,13 @@ interface StatsDashboardProps {
   onNext: () => void;
   onResetToday: () => void;
   onSelectMonthFromYearly: (month: number) => void;
+  onToggleCategoryFilter: (category: string) => void;
   onOpenBudgetSetting: () => void;
-  onOpenAssets: () => void;
 }
 
 const PERIOD_OPTIONS: { value: StatsPeriod; label: string }[] = [
   { value: 'DAILY', label: '일별' },
+  { value: 'WEEKLY', label: '주별' },
   { value: 'MONTHLY', label: '월별' },
   { value: 'YEARLY', label: '년별' },
 ];
@@ -33,8 +35,9 @@ export function StatsDashboard({
   selectedYear,
   selectedMonth,
   summary,
-  assetOverview,
   monthlyBudget,
+  showNetBalance,
+  selectedCategoryFilter,
   loading,
   isCurrentPeriod,
   onChangePeriod,
@@ -42,8 +45,8 @@ export function StatsDashboard({
   onNext,
   onResetToday,
   onSelectMonthFromYearly,
+  onToggleCategoryFilter,
   onOpenBudgetSetting,
-  onOpenAssets,
 }: StatsDashboardProps) {
   const totalExpense = summary?.totalExpense ?? 0;
   const totalIncome = summary?.totalIncome ?? 0;
@@ -55,16 +58,20 @@ export function StatsDashboard({
   const periodTitle =
     period === 'DAILY'
       ? formatFullKoreanDate(selectedDate)
-      : period === 'MONTHLY'
-        ? `${selectedYear}년 ${selectedMonth}월`
-        : `${selectedYear}년`;
+      : period === 'WEEKLY'
+        ? formatWeekRange(selectedDate)
+        : period === 'MONTHLY'
+          ? `${selectedYear}년 ${selectedMonth}월`
+          : `${selectedYear}년`;
 
-  const overviewSubtitle =
+  const resetLabel =
     period === 'DAILY'
-      ? '일간 재정 상태'
-      : period === 'MONTHLY'
-        ? '월간 재정 상태'
-        : '연간 재정 상태';
+      ? '오늘'
+      : period === 'WEEKLY'
+        ? '이번주'
+        : period === 'MONTHLY'
+          ? '이번달'
+          : '올해';
 
   const budgetUsagePct =
     period === 'MONTHLY' && monthlyBudget > 0
@@ -79,9 +86,9 @@ export function StatsDashboard({
 
   return (
     <div className="stats-stack">
-      {/* Period Selector & Date Navigator */}
+      {/* Period Selector (4 tabs) & Navigator */}
       <section className="card period-card" aria-label="기간 선택">
-        <div className="segmented-control" role="tablist" aria-label="통계 단위">
+        <div className="segmented-control four-col" role="tablist" aria-label="통계 단위">
           {PERIOD_OPTIONS.map((opt) => (
             <button
               key={opt.value}
@@ -106,7 +113,7 @@ export function StatsDashboard({
             {!isCurrentPeriod && (
               <button type="button" className="today-pill" onClick={onResetToday}>
                 <RotateCcw size={11} />
-                <span>{period === 'DAILY' ? '오늘' : period === 'MONTHLY' ? '이번달' : '올해'}</span>
+                <span>{resetLabel}</span>
               </button>
             )}
           </div>
@@ -117,35 +124,21 @@ export function StatsDashboard({
         </div>
       </section>
 
-      {/* Current Financial Status Hero Card */}
-      <section className={`finance-hero ${loading ? 'is-loading' : ''}`} aria-label="현재 재정 상태">
-        <div className="finance-hero-top">
-          <span className="hero-kicker">{overviewSubtitle}</span>
-          <span className="hero-count">총 {entryCount}건</span>
-        </div>
-
-        <div className="hero-balance-block">
-          <span className="hero-balance-label">순수지 (수입 - 지출)</span>
-          <strong className="hero-balance-value">
-            {netAmount > 0 ? '+' : ''}
-            {formatWon(netAmount)}
-          </strong>
-        </div>
-
-        <button type="button" className="hero-asset-strip" onClick={onOpenAssets}>
-          <span className="hero-asset-left">
-            <Landmark size={14} />
-            <span>현재 보유 자산</span>
-          </span>
-          <span className="hero-asset-right">
-            {assetOverview && assetOverview.assetCount > 0 ? (
-              <strong>{formatWon(assetOverview.totalBalance)}</strong>
-            ) : (
-              <span>자산 등록하기</span>
-            )}
-            <ChevronRight size={14} />
-          </span>
-        </button>
+      {/* Clean Finance Hero Card (No title, no net label, no asset strip) */}
+      <section className={`finance-hero ${loading ? 'is-loading' : ''}`} aria-label="기간 요약">
+        {showNetBalance ? (
+          <div className="hero-top-net-row">
+            <strong className="hero-balance-value">
+              {netAmount > 0 ? '+' : ''}
+              {formatWon(netAmount)}
+            </strong>
+            <span className="hero-count">총 {entryCount}건</span>
+          </div>
+        ) : (
+          <div className="hero-count-only-row">
+            <span className="hero-count">총 {entryCount}건</span>
+          </div>
+        )}
 
         <div className="hero-split">
           <div className="hero-metric">
@@ -237,11 +230,11 @@ export function StatsDashboard({
         </section>
       )}
 
-      {/* Category Breakdown */}
+      {/* Category Breakdown (Clickable to filter entries below) */}
       <section className="card" aria-label="카테고리별 지출 통계">
         <div className="card-header">
           <h2>카테고리별 지출</h2>
-          <span className="hint-text">{categories.length}개 분류</span>
+          <span className="hint-text">터치 시 거래 내역 필터</span>
         </div>
 
         {categories.length === 0 ? (
@@ -251,8 +244,14 @@ export function StatsDashboard({
             {categories.map((cat) => {
               const pct =
                 totalExpense > 0 ? Math.round((cat.totalAmount / totalExpense) * 100) : 0;
+              const isSelected = selectedCategoryFilter === cat.category;
               return (
-                <div key={cat.category} className="bar-row">
+                <button
+                  key={cat.category}
+                  type="button"
+                  className={`bar-row bar-row-btn ${isSelected ? 'active' : ''}`}
+                  onClick={() => onToggleCategoryFilter(cat.category)}
+                >
                   <div className="bar-meta">
                     <span className="bar-cat">
                       {cat.category} <small>({cat.count}건)</small>
@@ -264,7 +263,7 @@ export function StatsDashboard({
                   <div className="bar-track">
                     <div className="bar-fill" style={{ width: `${Math.max(pct, 3)}%` }} />
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>
