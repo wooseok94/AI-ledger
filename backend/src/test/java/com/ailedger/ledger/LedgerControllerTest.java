@@ -51,7 +51,7 @@ class LedgerControllerTest {
 
 	@Test
 	void parseNaturalLanguage_returnsStructuredEntries() throws Exception {
-		given(ledgerParser.parse(eq("오늘 점심 김치찌개 만원, 커피 4500원"), any(LocalDate.class)))
+		given(ledgerParser.parse(eq("오늘 점심 김치찌개 만원, 커피 4500원"), any(LocalDate.class), any()))
 				.willReturn(List.of(
 						new ParsedLedgerEntry(
 								LocalDate.of(2026, 12, 9),

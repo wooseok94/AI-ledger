@@ -42,7 +42,12 @@ public class LedgerService {
 		LocalDate referenceDate = request.referenceDate() != null
 				? request.referenceDate()
 				: LocalDate.now(KOREA_ZONE);
-		List<ParsedLedgerEntry> parsed = ledgerParser.parse(request.message().trim(), referenceDate);
+		LedgerParser.ParseContext context = new LedgerParser.ParseContext(
+				request.expenseCategories() != null ? request.expenseCategories() : List.of(),
+				request.incomeCategories() != null ? request.incomeCategories() : List.of(),
+				request.paymentMethods() != null ? request.paymentMethods() : List.of(),
+				request.defaultPaymentMethod());
+		List<ParsedLedgerEntry> parsed = ledgerParser.parse(request.message().trim(), referenceDate, context);
 		return new ParseLedgerResponse(request.message().trim(), parsed);
 	}
 

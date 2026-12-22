@@ -55,6 +55,10 @@ export interface HealthStatus {
   service: string;
   geminiModel: string;
   geminiConfigured: boolean;
+  dailyUsed: number;
+  dailyLimit: number;
+  dailyRemaining: number;
+  dailyTokens: number;
   timestamp: string;
 }
 
@@ -71,6 +75,9 @@ export interface UpdateLedgerEntryPayload {
 export interface AppSettings {
   monthlyBudget: number;
   defaultPaymentMethod: string;
+  paymentMethods: string[];
+  expenseCategories: string[];
+  incomeCategories: string[];
   darkMode: boolean;
 }
 
@@ -80,7 +87,17 @@ export interface ComposerDraftState {
   entries: ParsedLedgerEntry[] | null;
 }
 
-export const EXPENSE_CATEGORIES = [
+export interface InputHistoryItem {
+  id: string;
+  createdAt: string;
+  rawInput: string;
+  entryCount: number;
+  totalExpense: number;
+  totalIncome: number;
+  itemsSummary: string[];
+}
+
+export const DEFAULT_EXPENSE_CATEGORIES = [
   '식비',
   '카페/간식',
   '생활/마트',
@@ -91,12 +108,14 @@ export const EXPENSE_CATEGORIES = [
   '문화/여가',
   '경조사/선물',
   '기타',
-] as const;
+];
 
-export const INCOME_CATEGORIES = [
+export const DEFAULT_INCOME_CATEGORIES = [
   '급여',
   '부수입',
   '용돈',
   '환급/이자',
   '기타수입',
-] as const;
+];
+
+export const DEFAULT_PAYMENT_METHODS = ['카드', '현금', '계좌이체'];

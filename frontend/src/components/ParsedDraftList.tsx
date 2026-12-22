@@ -1,30 +1,34 @@
-import { Check, Plus, Trash2, X } from 'lucide-react';
-import {
-  EXPENSE_CATEGORIES,
-  INCOME_CATEGORIES,
-  type ParsedLedgerEntry,
-  type TransactionType,
-} from '../types/ledger';
+import { Check, MessageSquarePlus, Plus, Trash2 } from 'lucide-react';
+import { CreatableSelect } from './CreatableSelect';
+import type { ParsedLedgerEntry, TransactionType } from '../types/ledger';
 import { formatWon, getTodayIso } from '../utils/format';
 
 interface ParsedDraftListProps {
-  rawInput: string;
   drafts: ParsedLedgerEntry[];
   saving: boolean;
-  defaultPaymentMethod?: string;
+  expenseCategories: string[];
+  incomeCategories: string[];
+  paymentMethods: string[];
+  defaultPaymentMethod: string;
   onChange: (next: ParsedLedgerEntry[]) => void;
+  onAddCategory: (type: TransactionType, name: string) => void;
+  onAddPaymentMethod: (name: string) => void;
+  onOpenChatAppend: () => void;
   onSave: () => Promise<void>;
-  onCancel: () => void;
 }
 
 export function ParsedDraftList({
-  rawInput,
   drafts,
   saving,
-  defaultPaymentMethod = '카드',
+  expenseCategories,
+  incomeCategories,
+  paymentMethods,
+  defaultPaymentMethod,
   onChange,
+  onAddCategory,
+  onAddPaymentMethod,
+  onOpenChatAppend,
   onSave,
-  onCancel,
 }: ParsedDraftListProps) {
   function updateItem<K extends keyof ParsedLedgerEntry>(
     index: number,
@@ -35,9 +39,9 @@ export function ParsedDraftList({
       if (i !== index) return entry;
       const updated = { ...entry, [field]: value };
       if (field === 'type') {
-        const categories = value === 'INCOME' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
-        if (!(categories as readonly string[]).includes(updated.category)) {
-          updated.category = categories[0];
+        const categories = value === 'INCOME' ? incomeCategories : expenseCategories;
+        if (!categories.includes(updated.category)) {
+          updated.category = categories[0] ?? '기타';
         }
       }
       return updated;
@@ -55,7 +59,7 @@ export function ParsedDraftList({
       {
         transactionDate: getTodayIso(),
         type: 'EXPENSE',
-        category: '식비',
+        category: expenseCategories[0] ?? '식비',
         item: '',
         amount: 0,
         paymentMethod: defaultPaymentMethod,
@@ -74,30 +78,21 @@ export function ParsedDraftList({
     .filter((d) => d.type === 'EXPENSE')
     .reduce((sum, d) => sum + (Number.isFinite(d.amount) ? d.amount : 0), 0);
 
-  return (
-    <section className="card draft-card" aria-label="AI 분석 결과 확인">
-      <div className="card-header">
-        <div>
-          <h2>확인 후 저장 ({drafts.length}건)</h2>
-          {rawInput && <p className="raw-quote">“{rawInput}”</p>}
-        </div>
-        <button type="button" className="icon-btn" onClick={onCancel} aria-label="닫기" title="취소">
-          <X size={18} />
-        </button>
-      </div>
+  const totalDraftIncome = drafts
+    .filter((d) => d.type === 'INCOME')
+    .reduce((sum, d) => sum + (Number.isFinite(d.amount) ? d.amount : 0), 0);
 
+  return (
+    <div className="draft-container">
       {drafts.length === 0 ? (
         <div className="empty-inline">
-          추출된 거래 내역이 없습니다. 항목을 직접 추가하거나 문장을 다시 입력해 주세요.
+          추출된 내역이 없습니다. 아래에서 대화 입력 또는 수동 입력으로 항목을 추가해 주세요.
         </div>
       ) : (
         <div className="draft-list">
           {drafts.map((entry, idx) => {
             const categories =
-              entry.type === 'INCOME' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
-            const categoryList = (categories as readonly string[]).includes(entry.category)
-              ? [...categories]
-              : [entry.category, ...categories];
+              entry.type === 'INCOME' ? incomeCategories : expenseCategories;
 
             return (
               <div key={idx} className="draft-row">
@@ -137,16 +132,14 @@ export function ParsedDraftList({
 
                   <label className="field">
                     <span>카테고리</span>
-                    <select
+                    <CreatableSelect
                       value={entry.category}
-                      onChange={(e) => updateItem(idx, 'category', e.target.value)}
-                    >
-                      {categoryList.map((cat) => (
-                        <option key={cat} value={cat}>
-                          {cat}
-                        </option>
-                      ))}
-                    </select>
+                      options={categories}
+                      addLabel="카테고리 추가"
+                      placeholder="새 카테고리명"
+                      onChange={(val) => updateItem(idx, 'category', val)}
+                      onAddOption={(name) => onAddCategory(entry.type, name)}
+                    />
                   </label>
 
                   <label className="field">
@@ -172,11 +165,13 @@ export function ParsedDraftList({
 
                   <label className="field">
                     <span>결제수단</span>
-                    <input
-                      type="text"
+                    <CreatableSelect
                       value={entry.paymentMethod}
-                      placeholder="카드"
-                      onChange={(e) => updateItem(idx, 'paymentMethod', e.target.value)}
+                      options={paymentMethods}
+                      addLabel="결제수단 추가"
+                      placeholder="새 결제수단명"
+                      onChange={(val) => updateItem(idx, 'paymentMethod', val)}
+                      onAddOption={onAddPaymentMethod}
                     />
                   </label>
 
@@ -196,27 +191,47 @@ export function ParsedDraftList({
         </div>
       )}
 
-      <div className="draft-footer">
-        <button type="button" className="btn btn-secondary" onClick={addManualItem} disabled={saving}>
-          <Plus size={15} />
-          <span>항목 추가</span>
+      <div className="draft-add-row">
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm"
+          onClick={onOpenChatAppend}
+          disabled={saving}
+        >
+          <MessageSquarePlus size={14} />
+          <span>대화 입력</span>
         </button>
-
-        <div className="draft-footer-right">
-          {totalDraftExpense > 0 && (
-            <span className="draft-total">지출 합계 {formatWon(totalDraftExpense)}</span>
-          )}
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={!canSave || saving}
-            onClick={() => void onSave()}
-          >
-            <Check size={16} />
-            <span>{saving ? '저장 중...' : `가계부에 저장 (${drafts.length}건)`}</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm"
+          onClick={addManualItem}
+          disabled={saving}
+        >
+          <Plus size={14} />
+          <span>수동 입력</span>
+        </button>
       </div>
-    </section>
+
+      <div className="draft-footer">
+        <div className="draft-totals">
+          {totalDraftExpense > 0 && (
+            <span className="draft-total expense">지출 {formatWon(totalDraftExpense)}</span>
+          )}
+          {totalDraftIncome > 0 && (
+            <span className="draft-total income">수입 {formatWon(totalDraftIncome)}</span>
+          )}
+        </div>
+
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={!canSave || saving}
+          onClick={() => void onSave()}
+        >
+          <Check size={16} />
+          <span>{saving ? '저장 중...' : `저장 (${drafts.length}건)`}</span>
+        </button>
+      </div>
+    </div>
   );
 }

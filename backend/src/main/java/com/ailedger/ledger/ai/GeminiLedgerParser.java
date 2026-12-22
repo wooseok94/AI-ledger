@@ -23,27 +23,36 @@ public class GeminiLedgerParser implements LedgerParser {
 
 	private static final String DEFAULT_PAYMENT_METHOD = "카드";
 	private static final String DEFAULT_CATEGORY = "기타";
+	private static final List<String> DEFAULT_EXPENSE_CATEGORIES = List.of(
+			"식비", "카페/간식", "생활/마트", "교통", "주거/통신", "의료/건강", "쇼핑", "문화/여가", "경조사/선물", "기타");
+	private static final List<String> DEFAULT_INCOME_CATEGORIES = List.of(
+			"급여", "부수입", "용돈", "환급/이자", "기타수입");
 
 	private final RestClient geminiRestClient;
 	private final GeminiProperties properties;
 	private final ObjectMapper objectMapper;
+	private final GeminiUsageTracker usageTracker;
 
 	public GeminiLedgerParser(
 			RestClient geminiRestClient,
 			GeminiProperties properties,
-			ObjectMapper objectMapper) {
+			ObjectMapper objectMapper,
+			GeminiUsageTracker usageTracker) {
 		this.geminiRestClient = geminiRestClient;
 		this.properties = properties;
 		this.objectMapper = objectMapper;
+		this.usageTracker = usageTracker;
 	}
 
 	@Override
-	public List<ParsedLedgerEntry> parse(String message, LocalDate referenceDate) {
+	public List<ParsedLedgerEntry> parse(String message, LocalDate referenceDate, ParseContext context) {
 		if (!properties.isConfigured()) {
 			throw new GeminiParseException("Gemini API 키가 설정되지 않았습니다. application-local.yml 또는 GEMINI_API_KEY를 확인해 주세요.");
 		}
 
-		Map<String, Object> requestBody = buildRequestBody(message, referenceDate);
+		ParseContext safeContext = context != null ? context : ParseContext.empty();
+		String defaultPayment = nonBlankOrDefault(safeContext.defaultPaymentMethod(), DEFAULT_PAYMENT_METHOD);
+		Map<String, Object> requestBody = buildRequestBody(message, referenceDate, safeContext, defaultPayment);
 
 		String rawResponse;
 		try {
@@ -60,10 +69,25 @@ public class GeminiLedgerParser implements LedgerParser {
 			throw new GeminiParseException("Gemini API 호출 중 오류가 발생했습니다: " + ex.getMessage(), ex);
 		}
 
-		return extractEntries(rawResponse, referenceDate);
+		return extractEntries(rawResponse, referenceDate, defaultPayment);
 	}
 
-	private Map<String, Object> buildRequestBody(String message, LocalDate referenceDate) {
+	private Map<String, Object> buildRequestBody(
+			String message,
+			LocalDate referenceDate,
+			ParseContext context,
+			String defaultPayment) {
+
+		List<String> expenseCats = (context.expenseCategories() != null && !context.expenseCategories().isEmpty())
+				? context.expenseCategories()
+				: DEFAULT_EXPENSE_CATEGORIES;
+		List<String> incomeCats = (context.incomeCategories() != null && !context.incomeCategories().isEmpty())
+				? context.incomeCategories()
+				: DEFAULT_INCOME_CATEGORIES;
+		String paymentHint = (context.paymentMethods() != null && !context.paymentMethods().isEmpty())
+				? "등록된 결제수단 목록: " + String.join(", ", context.paymentMethods())
+				: "예: 카드, 현금, 계좌이체";
+
 		String systemPrompt = """
 				당신은 한국어 가계부 자연어 파서입니다.
 				사용자의 일상 문장에서 지출(EXPENSE) 또는 수입(INCOME) 내역을 모두 추출해 JSON으로 반환하세요.
@@ -71,13 +95,18 @@ public class GeminiLedgerParser implements LedgerParser {
 				규칙:
 				1. 기준 날짜(오늘)는 %s 입니다. "오늘", "어제", "그제", "지난주 토요일" 같은 상대 날짜를 YYYY-MM-DD 형식으로 계산하세요. 날짜 언급이 없으면 기준 날짜를 사용합니다.
 				2. 한 문장에 여러 항목이 있으면 entries 배열에 각각 분리해 담으세요.
-				3. 카테고리는 다음 중 가장 알맞은 하나를 선택하세요:
-				   - 지출: 식비, 카페/간식, 생활/마트, 교통, 주거/통신, 의료/건강, 쇼핑, 문화/여가, 경조사/선물, 기타
-				   - 수입: 급여, 부수입, 용돈, 환급/이자, 기타수입
+				3. 카테고리는 다음 목록 중 가장 알맞은 하나를 우선 선택하세요:
+				   - 지출: %s
+				   - 수입: %s
 				4. 금액은 숫자(원 단위 정수)로 변환하세요. 예: "만원" -> 10000, "2만3천원" -> 23000, "4.5천원" -> 4500.
-				5. 결제수단 언급이 없으면 "카드"를 기본값으로 사용하세요. (예: 카드, 현금, 계좌이체, 현대카드 등 사용자가 적은 수단 유지)
+				5. 결제수단 언급이 없으면 "%s"를 기본값으로 사용하세요. (%s)
 				6. 문장에 거래 내역이 전혀 없으면 entries를 빈 배열([])로 반환하세요.
-				""".formatted(referenceDate);
+				""".formatted(
+				referenceDate,
+				String.join(", ", expenseCats),
+				String.join(", ", incomeCats),
+				defaultPayment,
+				paymentHint);
 
 		Map<String, Object> entryProperties = new LinkedHashMap<>();
 		entryProperties.put("transactionDate", Map.of("type", "STRING", "description", "YYYY-MM-DD 형식의 날짜"));
@@ -113,13 +142,17 @@ public class GeminiLedgerParser implements LedgerParser {
 		return body;
 	}
 
-	private List<ParsedLedgerEntry> extractEntries(String rawResponse, LocalDate fallbackDate) {
+	private List<ParsedLedgerEntry> extractEntries(
+			String rawResponse, LocalDate fallbackDate, String defaultPayment) {
 		if (rawResponse == null || rawResponse.isBlank()) {
 			throw new GeminiParseException("Gemini API 응답이 비어 있습니다.");
 		}
 
 		try {
 			JsonNode root = objectMapper.readTree(rawResponse);
+			long totalTokens = root.path("usageMetadata").path("totalTokenCount").asLong(0L);
+			usageTracker.recordUsage(totalTokens);
+
 			JsonNode textNode = root.path("candidates").path(0).path("content").path("parts").path(0).path("text");
 			if (textNode.isMissingNode() || textNode.asString().isBlank()) {
 				throw new GeminiParseException("Gemini 응답에서 파싱 결과를 찾지 못했습니다.");
@@ -143,7 +176,7 @@ public class GeminiLedgerParser implements LedgerParser {
 				LocalDate date = parseDateOrFallback(node.path("transactionDate").asString(""), fallbackDate);
 				TransactionType type = parseType(node.path("type").asString("EXPENSE"));
 				String category = nonBlankOrDefault(node.path("category").asString(""), DEFAULT_CATEGORY);
-				String paymentMethod = nonBlankOrDefault(node.path("paymentMethod").asString(""), DEFAULT_PAYMENT_METHOD);
+				String paymentMethod = nonBlankOrDefault(node.path("paymentMethod").asString(""), defaultPayment);
 				String memo = node.path("memo").asString("").trim();
 
 				results.add(new ParsedLedgerEntry(

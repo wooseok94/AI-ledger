@@ -6,5 +6,20 @@ import java.util.List;
 
 public interface LedgerParser {
 
-	List<ParsedLedgerEntry> parse(String message, LocalDate referenceDate);
+	default List<ParsedLedgerEntry> parse(String message, LocalDate referenceDate) {
+		return parse(message, referenceDate, ParseContext.empty());
+	}
+
+	List<ParsedLedgerEntry> parse(String message, LocalDate referenceDate, ParseContext context);
+
+	record ParseContext(
+			List<String> expenseCategories,
+			List<String> incomeCategories,
+			List<String> paymentMethods,
+			String defaultPaymentMethod) {
+
+		public static ParseContext empty() {
+			return new ParseContext(List.of(), List.of(), List.of(), null);
+		}
+	}
 }

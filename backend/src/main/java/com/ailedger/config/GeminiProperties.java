@@ -6,7 +6,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public record GeminiProperties(
 		String apiKey,
 		String model,
-		String baseUrl) {
+		String baseUrl,
+		Integer dailyLimit) {
 
 	public GeminiProperties {
 		if (model == null || model.isBlank()) {
@@ -14,6 +15,9 @@ public record GeminiProperties(
 		}
 		if (baseUrl == null || baseUrl.isBlank()) {
 			baseUrl = "https://generativelanguage.googleapis.com/v1beta";
+		}
+		if (dailyLimit == null || dailyLimit <= 0) {
+			dailyLimit = 1500;
 		}
 	}
 

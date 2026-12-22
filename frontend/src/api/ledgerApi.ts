@@ -17,6 +17,14 @@ export interface PeriodQuery {
   month?: number;
 }
 
+export interface ParseOptions {
+  referenceDate?: string;
+  expenseCategories?: string[];
+  incomeCategories?: string[];
+  paymentMethods?: string[];
+  defaultPaymentMethod?: string;
+}
+
 function buildPeriodParams(query: PeriodQuery): string {
   const params = new URLSearchParams();
   params.set('period', query.period);
@@ -69,10 +77,17 @@ export const ledgerApi = {
     return request<HealthStatus>('/api/health');
   },
 
-  parseMessage(message: string, referenceDate?: string): Promise<ParseLedgerResponse> {
+  parseMessage(message: string, options?: ParseOptions): Promise<ParseLedgerResponse> {
     return request<ParseLedgerResponse>('/api/ledger/parse', {
       method: 'POST',
-      body: JSON.stringify({ message, referenceDate }),
+      body: JSON.stringify({
+        message,
+        referenceDate: options?.referenceDate,
+        expenseCategories: options?.expenseCategories,
+        incomeCategories: options?.incomeCategories,
+        paymentMethods: options?.paymentMethods,
+        defaultPaymentMethod: options?.defaultPaymentMethod,
+      }),
     });
   },
 

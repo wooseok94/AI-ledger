@@ -11,17 +11,21 @@ import type {
   AppSettings,
   ComposerDraftState,
   HealthStatus,
+  InputHistoryItem,
   LedgerEntry,
   LedgerSummary,
   StatsPeriod,
+  TransactionType,
   UpdateLedgerEntryPayload,
 } from './types/ledger';
 import { getTodayIso, shiftIsoDate } from './utils/format';
 import {
   EMPTY_DRAFT,
   loadComposerDraft,
+  loadInputHistory,
   loadSettings,
   saveComposerDraft,
+  saveInputHistory,
   saveSettings,
 } from './utils/storage';
 
@@ -39,6 +43,7 @@ export default function App() {
 
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
   const [composerDraft, setComposerDraft] = useState<ComposerDraftState>(() => loadComposerDraft());
+  const [inputHistory, setInputHistory] = useState<InputHistoryItem[]>(() => loadInputHistory());
 
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [checkingHealth, setCheckingHealth] = useState(false);
@@ -64,6 +69,10 @@ export default function App() {
   useEffect(() => {
     saveComposerDraft(composerDraft);
   }, [composerDraft]);
+
+  useEffect(() => {
+    saveInputHistory(inputHistory);
+  }, [inputHistory]);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -181,18 +190,83 @@ export default function App() {
         ? selectedYear === todayYear && selectedMonth === todayMonth
         : selectedYear === todayYear;
 
-  async function handleParse(message: string) {
+  function handleAddCategory(type: TransactionType, rawName: string) {
+    const name = rawName.trim();
+    if (!name) return;
+    setSettings((prev) => {
+      if (type === 'INCOME') {
+        if (prev.incomeCategories.includes(name)) return prev;
+        return { ...prev, incomeCategories: [...prev.incomeCategories, name] };
+      }
+      if (prev.expenseCategories.includes(name)) return prev;
+      return { ...prev, expenseCategories: [...prev.expenseCategories, name] };
+    });
+    showToast(`카테고리 "${name}"이(가) 추가되었습니다.`);
+  }
+
+  function handleRemoveCategory(type: TransactionType, name: string) {
+    setSettings((prev) => {
+      if (type === 'INCOME') {
+        const next = prev.incomeCategories.filter((c) => c !== name);
+        return next.length > 0 ? { ...prev, incomeCategories: next } : prev;
+      }
+      const next = prev.expenseCategories.filter((c) => c !== name);
+      return next.length > 0 ? { ...prev, expenseCategories: next } : prev;
+    });
+  }
+
+  function handleAddPaymentMethod(rawName: string) {
+    const name = rawName.trim();
+    if (!name) return;
+    setSettings((prev) => {
+      if (prev.paymentMethods.includes(name)) return prev;
+      return { ...prev, paymentMethods: [...prev.paymentMethods, name] };
+    });
+    showToast(`결제수단 "${name}"이(가) 추가되었습니다.`);
+  }
+
+  function handleRemovePaymentMethod(name: string) {
+    setSettings((prev) => {
+      const next = prev.paymentMethods.filter((m) => m !== name);
+      if (next.length === 0) return prev;
+      const nextDefault =
+        prev.defaultPaymentMethod === name ? next[0] : prev.defaultPaymentMethod;
+      return { ...prev, paymentMethods: next, defaultPaymentMethod: nextDefault };
+    });
+  }
+
+  async function handleParse(message: string, append: boolean): Promise<boolean> {
     setParsing(true);
     setErrorMessage(null);
     try {
-      const result = await ledgerApi.parseMessage(message, getTodayIso());
-      setComposerDraft((prev) => ({
-        ...prev,
-        rawInput: result.rawInput,
-        entries: result.entries,
-      }));
+      const result = await ledgerApi.parseMessage(message, {
+        referenceDate: getTodayIso(),
+        expenseCategories: settings.expenseCategories,
+        incomeCategories: settings.incomeCategories,
+        paymentMethods: settings.paymentMethods,
+        defaultPaymentMethod: settings.defaultPaymentMethod,
+      });
+
+      // 새롭게 파싱된 결제수단이 목록에 없으면 자연스럽게 유지 가능
+      setComposerDraft((prev) => {
+        const mergedEntries =
+          append && prev.entries ? [...prev.entries, ...result.entries] : result.entries;
+        const mergedRaw =
+          append && prev.rawInput
+            ? `${prev.rawInput} / ${result.rawInput}`
+            : result.rawInput;
+        return {
+          message: '',
+          rawInput: mergedRaw,
+          entries: mergedEntries,
+        };
+      });
+
+      void refreshHealth();
+      return true;
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'AI 파싱 요청에 실패했습니다.');
+      return false;
     } finally {
       setParsing(false);
     }
@@ -202,11 +276,26 @@ export default function App() {
     if (!composerDraft.entries || composerDraft.entries.length === 0) return;
     setSavingDrafts(true);
     setErrorMessage(null);
+    const entriesToSave = composerDraft.entries;
+    const rawText = composerDraft.rawInput || composerDraft.message.trim() || '직접 입력';
     try {
-      const saved = await ledgerApi.createEntries(
-        composerDraft.rawInput || composerDraft.message.trim() || null,
-        composerDraft.entries
-      );
+      const saved = await ledgerApi.createEntries(rawText, entriesToSave);
+
+      const historyItem: InputHistoryItem = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        createdAt: new Date().toISOString(),
+        rawInput: rawText,
+        entryCount: saved.length,
+        totalExpense: saved
+          .filter((e) => e.type === 'EXPENSE')
+          .reduce((sum, e) => sum + e.amount, 0),
+        totalIncome: saved
+          .filter((e) => e.type === 'INCOME')
+          .reduce((sum, e) => sum + e.amount, 0),
+        itemsSummary: saved.map((e) => `${e.item} ${e.amount.toLocaleString('ko-KR')}원`),
+      };
+      setInputHistory((prev) => [historyItem, ...prev]);
+
       setComposerDraft(EMPTY_DRAFT);
       setSheetOpen(false);
       setActiveTab('stats');
@@ -270,6 +359,15 @@ export default function App() {
     showToast('작성 중인 입력 내용을 비웠습니다.');
   }
 
+  function handleReuseHistory(rawInput: string) {
+    setComposerDraft({
+      message: rawInput,
+      rawInput: '',
+      entries: null,
+    });
+    setSheetOpen(true);
+  }
+
   return (
     <div className="app-shell">
       <header className="top-bar">
@@ -288,10 +386,24 @@ export default function App() {
             type="button"
             className={`status-pill ${health?.status === 'UP' ? 'online' : 'offline'}`}
             onClick={() => setActiveTab('more')}
-            title="더보기에서 연결 상태 확인"
+            title={
+              health
+                ? `${health.geminiModel} · 오늘 남은 가능량 ${health.dailyRemaining}/${health.dailyLimit}회`
+                : '더보기에서 연결 상태 확인'
+            }
           >
             <span className="status-dot" />
-            <span>{health?.status === 'UP' ? '연결됨' : '대기 중'}</span>
+            {health?.status === 'UP' ? (
+              <span className="status-text">
+                <strong>{health.geminiModel}</strong>
+                <span className="status-quota">
+                  {health.dailyRemaining.toLocaleString('ko-KR')}/
+                  {health.dailyLimit.toLocaleString('ko-KR')}
+                </span>
+              </span>
+            ) : (
+              <span>연결 대기</span>
+            )}
           </button>
         </div>
       </header>
@@ -336,6 +448,11 @@ export default function App() {
             <EntryList
               entries={entries}
               loading={loadingStats}
+              expenseCategories={settings.expenseCategories}
+              incomeCategories={settings.incomeCategories}
+              paymentMethods={settings.paymentMethods}
+              onAddCategory={handleAddCategory}
+              onAddPaymentMethod={handleAddPaymentMethod}
               onUpdate={handleUpdateEntry}
               onDelete={handleDeleteEntry}
             />
@@ -346,9 +463,22 @@ export default function App() {
             health={health}
             checkingHealth={checkingHealth}
             hasDraft={hasDraft}
+            inputHistory={inputHistory}
             onSaveSettings={handleSaveSettings}
+            onAddCategory={handleAddCategory}
+            onRemoveCategory={handleRemoveCategory}
+            onAddPaymentMethod={handleAddPaymentMethod}
+            onRemovePaymentMethod={handleRemovePaymentMethod}
             onRefreshHealth={() => void refreshHealth()}
             onClearDraft={handleClearDraft}
+            onReuseHistory={handleReuseHistory}
+            onDeleteHistoryItem={(id) =>
+              setInputHistory((prev) => prev.filter((item) => item.id !== id))
+            }
+            onClearHistory={() => {
+              setInputHistory([]);
+              showToast('입력 기록을 모두 삭제했습니다.');
+            }}
           />
         )}
       </main>
@@ -358,12 +488,16 @@ export default function App() {
         draft={composerDraft}
         parsing={parsing}
         saving={savingDrafts}
+        expenseCategories={settings.expenseCategories}
+        incomeCategories={settings.incomeCategories}
+        paymentMethods={settings.paymentMethods}
         defaultPaymentMethod={settings.defaultPaymentMethod}
         onClose={() => setSheetOpen(false)}
         onChangeDraft={setComposerDraft}
+        onAddCategory={handleAddCategory}
+        onAddPaymentMethod={handleAddPaymentMethod}
         onParse={handleParse}
         onSaveDrafts={handleSaveDrafts}
-        onClearDraft={handleClearDraft}
       />
 
       <BottomNav

@@ -1,21 +1,32 @@
 import { useState } from 'react';
 import { Check, Pencil, Trash2, X } from 'lucide-react';
-import {
-  EXPENSE_CATEGORIES,
-  INCOME_CATEGORIES,
-  type LedgerEntry,
-  type UpdateLedgerEntryPayload,
-} from '../types/ledger';
+import { CreatableSelect } from './CreatableSelect';
+import type { LedgerEntry, TransactionType, UpdateLedgerEntryPayload } from '../types/ledger';
 import { formatKoreanDate, formatWon } from '../utils/format';
 
 interface EntryListProps {
   entries: LedgerEntry[];
   loading: boolean;
+  expenseCategories: string[];
+  incomeCategories: string[];
+  paymentMethods: string[];
+  onAddCategory: (type: TransactionType, name: string) => void;
+  onAddPaymentMethod: (name: string) => void;
   onUpdate: (id: number, payload: UpdateLedgerEntryPayload) => Promise<void>;
   onDelete: (id: number) => Promise<void>;
 }
 
-export function EntryList({ entries, loading, onUpdate, onDelete }: EntryListProps) {
+export function EntryList({
+  entries,
+  loading,
+  expenseCategories,
+  incomeCategories,
+  paymentMethods,
+  onAddCategory,
+  onAddPaymentMethod,
+  onUpdate,
+  onDelete,
+}: EntryListProps) {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editForm, setEditForm] = useState<UpdateLedgerEntryPayload>({});
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -73,7 +84,7 @@ export function EntryList({ entries, loading, onUpdate, onDelete }: EntryListPro
         <div className="empty-state">내역을 불러오는 중...</div>
       ) : entries.length === 0 ? (
         <div className="empty-state">
-          아직 이 달에 기록된 내역이 없습니다. 위 입력창에 채팅하듯 지출을 입력해 보세요!
+          아직 기록된 내역이 없습니다. 하단 + 버튼을 눌러 대화하듯 입력해 보세요!
         </div>
       ) : (
         <div className="date-groups">
@@ -101,12 +112,9 @@ export function EntryList({ entries, loading, onUpdate, onDelete }: EntryListPro
                     const isBusy = busyId === entry.id;
 
                     if (isEditing) {
+                      const editType = editForm.type ?? entry.type;
                       const cats =
-                        editForm.type === 'INCOME' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
-                      const catOptions =
-                        editForm.category && !(cats as readonly string[]).includes(editForm.category)
-                          ? [editForm.category, ...cats]
-                          : [...cats];
+                        editType === 'INCOME' ? incomeCategories : expenseCategories;
 
                       return (
                         <li key={entry.id} className="entry-item editing">
@@ -123,18 +131,14 @@ export function EntryList({ entries, loading, onUpdate, onDelete }: EntryListPro
                             </label>
                             <label className="field">
                               <span>카테고리</span>
-                              <select
+                              <CreatableSelect
                                 value={editForm.category ?? ''}
-                                onChange={(e) =>
-                                  setEditForm({ ...editForm, category: e.target.value })
-                                }
-                              >
-                                {catOptions.map((c) => (
-                                  <option key={c} value={c}>
-                                    {c}
-                                  </option>
-                                ))}
-                              </select>
+                                options={cats}
+                                addLabel="카테고리 추가"
+                                placeholder="새 카테고리명"
+                                onChange={(val) => setEditForm({ ...editForm, category: val })}
+                                onAddOption={(name) => onAddCategory(editType, name)}
+                              />
                             </label>
                             <label className="field">
                               <span>항목</span>
@@ -157,12 +161,13 @@ export function EntryList({ entries, loading, onUpdate, onDelete }: EntryListPro
                             </label>
                             <label className="field">
                               <span>결제수단</span>
-                              <input
-                                type="text"
+                              <CreatableSelect
                                 value={editForm.paymentMethod ?? ''}
-                                onChange={(e) =>
-                                  setEditForm({ ...editForm, paymentMethod: e.target.value })
-                                }
+                                options={paymentMethods}
+                                addLabel="결제수단 추가"
+                                placeholder="새 결제수단명"
+                                onChange={(val) => setEditForm({ ...editForm, paymentMethod: val })}
+                                onAddOption={onAddPaymentMethod}
                               />
                             </label>
                             <label className="field">
