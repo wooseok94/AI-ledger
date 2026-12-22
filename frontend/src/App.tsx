@@ -9,13 +9,17 @@ import { StatsDashboard } from './components/StatsDashboard';
 import type {
   ActiveTab,
   AppSettings,
+  AssetOverview,
   ComposerDraftState,
+  CreateAssetPayload,
   HealthStatus,
   InputHistoryItem,
   LedgerEntry,
   LedgerSummary,
+  MoreSection,
   StatsPeriod,
   TransactionType,
+  UpdateAssetPayload,
   UpdateLedgerEntryPayload,
 } from './types/ledger';
 import { getTodayIso, shiftIsoDate } from './utils/format';
@@ -34,6 +38,7 @@ export default function App() {
   const [todayYear, todayMonth] = todayIso.split('-').map(Number);
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('stats');
+  const [moreSection, setMoreSection] = useState<MoreSection>('menu');
   const [sheetOpen, setSheetOpen] = useState(false);
 
   const [period, setPeriod] = useState<StatsPeriod>('MONTHLY');
@@ -47,8 +52,10 @@ export default function App() {
 
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [checkingHealth, setCheckingHealth] = useState(false);
+  const [assetOverview, setAssetOverview] = useState<AssetOverview | null>(null);
   const [entries, setEntries] = useState<LedgerEntry[]>([]);
   const [summary, setSummary] = useState<LedgerSummary | null>(null);
+  const [currentMonthExpense, setCurrentMonthExpense] = useState(0);
   const [loadingStats, setLoadingStats] = useState(true);
 
   const [parsing, setParsing] = useState(false);
@@ -93,6 +100,15 @@ export default function App() {
     }
   }, []);
 
+  const loadAssets = useCallback(async () => {
+    try {
+      const overview = await ledgerApi.getAssets();
+      setAssetOverview(overview);
+    } catch {
+      // backend might be restarting; main load reports connection error
+    }
+  }, []);
+
   const buildCurrentQuery = useCallback((): PeriodQuery => {
     if (period === 'DAILY') {
       return { period: 'DAILY', date: selectedDate };
@@ -114,6 +130,14 @@ export default function App() {
       ]);
       setEntries(fetchedEntries);
       setSummary(fetchedSummary);
+      if (period === 'MONTHLY' && selectedYear === todayYear && selectedMonth === todayMonth) {
+        setCurrentMonthExpense(fetchedSummary.totalExpense);
+      } else {
+        ledgerApi
+          .getSummary({ period: 'MONTHLY', year: todayYear, month: todayMonth })
+          .then((s) => setCurrentMonthExpense(s.totalExpense))
+          .catch(() => {});
+      }
     } catch (err) {
       setErrorMessage(
         err instanceof Error
@@ -123,15 +147,22 @@ export default function App() {
     } finally {
       setLoadingStats(false);
     }
-  }, [buildCurrentQuery]);
+  }, [buildCurrentQuery, period, selectedYear, selectedMonth, todayYear, todayMonth]);
 
   useEffect(() => {
     void refreshHealth();
-  }, [refreshHealth]);
+    void loadAssets();
+  }, [refreshHealth, loadAssets]);
 
   useEffect(() => {
     void loadPeriodData();
   }, [loadPeriodData]);
+
+  function openMoreSection(section: MoreSection) {
+    setSheetOpen(false);
+    setActiveTab('more');
+    setMoreSection(section);
+  }
 
   function handlePrevPeriod() {
     if (period === 'DAILY') {
@@ -204,15 +235,17 @@ export default function App() {
     showToast(`카테고리 "${name}"이(가) 추가되었습니다.`);
   }
 
-  function handleRemoveCategory(type: TransactionType, name: string) {
+  function handleRemoveCategories(type: TransactionType, names: string[]) {
+    const removeSet = new Set(names);
     setSettings((prev) => {
       if (type === 'INCOME') {
-        const next = prev.incomeCategories.filter((c) => c !== name);
+        const next = prev.incomeCategories.filter((c) => !removeSet.has(c));
         return next.length > 0 ? { ...prev, incomeCategories: next } : prev;
       }
-      const next = prev.expenseCategories.filter((c) => c !== name);
+      const next = prev.expenseCategories.filter((c) => !removeSet.has(c));
       return next.length > 0 ? { ...prev, expenseCategories: next } : prev;
     });
+    showToast(`카테고리 ${names.length}개를 삭제했습니다.`);
   }
 
   function handleAddPaymentMethod(rawName: string) {
@@ -225,14 +258,54 @@ export default function App() {
     showToast(`결제수단 "${name}"이(가) 추가되었습니다.`);
   }
 
-  function handleRemovePaymentMethod(name: string) {
+  function handleRemovePaymentMethods(names: string[]) {
+    const removeSet = new Set(names);
     setSettings((prev) => {
-      const next = prev.paymentMethods.filter((m) => m !== name);
+      const next = prev.paymentMethods.filter((m) => !removeSet.has(m));
       if (next.length === 0) return prev;
-      const nextDefault =
-        prev.defaultPaymentMethod === name ? next[0] : prev.defaultPaymentMethod;
+      const nextDefault = removeSet.has(prev.defaultPaymentMethod)
+        ? next[0]
+        : prev.defaultPaymentMethod;
       return { ...prev, paymentMethods: next, defaultPaymentMethod: nextDefault };
     });
+    showToast(`결제수단 ${names.length}개를 삭제했습니다.`);
+  }
+
+  async function handleCreateAsset(payload: CreateAssetPayload): Promise<boolean> {
+    setErrorMessage(null);
+    try {
+      await ledgerApi.createAsset(payload);
+      await loadAssets();
+      showToast(`자산 "${payload.name}"을(를) 등록했습니다.`);
+      return true;
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : '자산 등록에 실패했습니다.');
+      return false;
+    }
+  }
+
+  async function handleUpdateAsset(id: number, payload: UpdateAssetPayload): Promise<boolean> {
+    setErrorMessage(null);
+    try {
+      await ledgerApi.updateAsset(id, payload);
+      await loadAssets();
+      showToast('자산 정보를 수정했습니다.');
+      return true;
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : '자산 수정에 실패했습니다.');
+      return false;
+    }
+  }
+
+  async function handleDeleteAssets(ids: number[]) {
+    setErrorMessage(null);
+    try {
+      await Promise.all(ids.map((id) => ledgerApi.deleteAsset(id)));
+      await loadAssets();
+      showToast(`자산 ${ids.length}건을 삭제했습니다.`);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : '자산 삭제에 실패했습니다.');
+    }
   }
 
   async function handleParse(message: string, append: boolean): Promise<boolean> {
@@ -247,7 +320,6 @@ export default function App() {
         defaultPaymentMethod: settings.defaultPaymentMethod,
       });
 
-      // 새롭게 파싱된 결제수단이 목록에 없으면 자연스럽게 유지 가능
       setComposerDraft((prev) => {
         const mergedEntries =
           append && prev.entries ? [...prev.entries, ...result.entries] : result.entries;
@@ -385,10 +457,10 @@ export default function App() {
           <button
             type="button"
             className={`status-pill ${health?.status === 'UP' ? 'online' : 'offline'}`}
-            onClick={() => setActiveTab('more')}
+            onClick={() => openMoreSection('menu')}
             title={
               health
-                ? `${health.geminiModel} · 오늘 남은 가능량 ${health.dailyRemaining}/${health.dailyLimit}회`
+                ? `${health.geminiModel} · 오늘 ${health.dailyUsed}회 (${health.dailyTokens} tokens)`
                 : '더보기에서 연결 상태 확인'
             }
           >
@@ -431,6 +503,7 @@ export default function App() {
               selectedYear={selectedYear}
               selectedMonth={selectedMonth}
               summary={summary}
+              assetOverview={assetOverview}
               monthlyBudget={settings.monthlyBudget}
               loading={loadingStats}
               isCurrentPeriod={isCurrentPeriod}
@@ -442,7 +515,8 @@ export default function App() {
                 setSelectedMonth(m);
                 setPeriod('MONTHLY');
               }}
-              onOpenBudgetSetting={() => setActiveTab('more')}
+              onOpenBudgetSetting={() => openMoreSection('budget')}
+              onOpenAssets={() => openMoreSection('assets')}
             />
 
             <EntryList
@@ -459,16 +533,23 @@ export default function App() {
           </>
         ) : (
           <SettingsView
+            section={moreSection}
             settings={settings}
             health={health}
             checkingHealth={checkingHealth}
             hasDraft={hasDraft}
             inputHistory={inputHistory}
+            assetOverview={assetOverview}
+            currentMonthExpense={currentMonthExpense}
+            onChangeSection={setMoreSection}
             onSaveSettings={handleSaveSettings}
             onAddCategory={handleAddCategory}
-            onRemoveCategory={handleRemoveCategory}
+            onRemoveCategories={handleRemoveCategories}
             onAddPaymentMethod={handleAddPaymentMethod}
-            onRemovePaymentMethod={handleRemovePaymentMethod}
+            onRemovePaymentMethods={handleRemovePaymentMethods}
+            onCreateAsset={handleCreateAsset}
+            onUpdateAsset={handleUpdateAsset}
+            onDeleteAssets={handleDeleteAssets}
             onRefreshHealth={() => void refreshHealth()}
             onClearDraft={handleClearDraft}
             onReuseHistory={handleReuseHistory}
@@ -507,6 +588,9 @@ export default function App() {
         onSelectTab={(tab) => {
           setSheetOpen(false);
           setActiveTab(tab);
+          if (tab === 'more') {
+            setMoreSection('menu');
+          }
         }}
         onToggleSheet={() => setSheetOpen((prev) => !prev)}
       />

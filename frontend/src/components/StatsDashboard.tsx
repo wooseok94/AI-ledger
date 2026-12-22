@@ -1,5 +1,5 @@
-import { ChevronLeft, ChevronRight, RotateCcw, TrendingDown, TrendingUp } from 'lucide-react';
-import type { LedgerSummary, StatsPeriod } from '../types/ledger';
+import { ChevronLeft, ChevronRight, Landmark, RotateCcw, TrendingDown, TrendingUp } from 'lucide-react';
+import type { AssetOverview, LedgerSummary, StatsPeriod } from '../types/ledger';
 import { formatCompactWon, formatFullKoreanDate, formatWon } from '../utils/format';
 
 interface StatsDashboardProps {
@@ -8,6 +8,7 @@ interface StatsDashboardProps {
   selectedYear: number;
   selectedMonth: number;
   summary: LedgerSummary | null;
+  assetOverview: AssetOverview | null;
   monthlyBudget: number;
   loading: boolean;
   isCurrentPeriod: boolean;
@@ -17,6 +18,7 @@ interface StatsDashboardProps {
   onResetToday: () => void;
   onSelectMonthFromYearly: (month: number) => void;
   onOpenBudgetSetting: () => void;
+  onOpenAssets: () => void;
 }
 
 const PERIOD_OPTIONS: { value: StatsPeriod; label: string }[] = [
@@ -31,6 +33,7 @@ export function StatsDashboard({
   selectedYear,
   selectedMonth,
   summary,
+  assetOverview,
   monthlyBudget,
   loading,
   isCurrentPeriod,
@@ -40,6 +43,7 @@ export function StatsDashboard({
   onResetToday,
   onSelectMonthFromYearly,
   onOpenBudgetSetting,
+  onOpenAssets,
 }: StatsDashboardProps) {
   const totalExpense = summary?.totalExpense ?? 0;
   const totalIncome = summary?.totalIncome ?? 0;
@@ -127,6 +131,21 @@ export function StatsDashboard({
             {formatWon(netAmount)}
           </strong>
         </div>
+
+        <button type="button" className="hero-asset-strip" onClick={onOpenAssets}>
+          <span className="hero-asset-left">
+            <Landmark size={14} />
+            <span>현재 보유 자산</span>
+          </span>
+          <span className="hero-asset-right">
+            {assetOverview && assetOverview.assetCount > 0 ? (
+              <strong>{formatWon(assetOverview.totalBalance)}</strong>
+            ) : (
+              <span>자산 등록하기</span>
+            )}
+            <ChevronRight size={14} />
+          </span>
+        </button>
 
         <div className="hero-split">
           <div className="hero-metric">

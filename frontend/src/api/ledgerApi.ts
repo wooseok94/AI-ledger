@@ -1,10 +1,14 @@
 import type {
+  Asset,
+  AssetOverview,
+  CreateAssetPayload,
   HealthStatus,
   LedgerEntry,
   LedgerSummary,
   ParsedLedgerEntry,
   ParseLedgerResponse,
   StatsPeriod,
+  UpdateAssetPayload,
   UpdateLedgerEntryPayload,
 } from '../types/ledger';
 
@@ -117,5 +121,29 @@ export const ledgerApi = {
 
   getSummary(query: PeriodQuery): Promise<LedgerSummary> {
     return request<LedgerSummary>(`/api/ledger/summary?${buildPeriodParams(query)}`);
+  },
+
+  getAssets(): Promise<AssetOverview> {
+    return request<AssetOverview>('/api/assets');
+  },
+
+  createAsset(payload: CreateAssetPayload): Promise<Asset> {
+    return request<Asset>('/api/assets', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateAsset(id: number, payload: UpdateAssetPayload): Promise<Asset> {
+    return request<Asset>(`/api/assets/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteAsset(id: number): Promise<void> {
+    return request<void>(`/api/assets/${id}`, {
+      method: 'DELETE',
+    });
   },
 };

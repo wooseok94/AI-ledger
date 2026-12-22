@@ -1,0 +1,106 @@
+package com.ailedger.asset.domain;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
+import jakarta.persistence.Table;
+import java.time.OffsetDateTime;
+
+@Entity
+@Table(name = "assets")
+public class Asset {
+
+	@Id
+	@GeneratedValue(strategy = GenerationType.IDENTITY)
+	private Long id;
+
+	@Enumerated(EnumType.STRING)
+	@Column(nullable = false, length = 20)
+	private AssetType type;
+
+	@Column(nullable = false, length = 80)
+	private String name;
+
+	@Column(nullable = false)
+	private Long balance;
+
+	@Column(length = 200)
+	private String memo;
+
+	@Column(nullable = false, updatable = false)
+	private OffsetDateTime createdAt;
+
+	@Column(nullable = false)
+	private OffsetDateTime updatedAt;
+
+	protected Asset() {
+	}
+
+	public Asset(AssetType type, String name, Long balance, String memo) {
+		this.type = type;
+		this.name = name;
+		this.balance = balance;
+		this.memo = memo;
+	}
+
+	@PrePersist
+	void onCreate() {
+		OffsetDateTime now = OffsetDateTime.now();
+		this.createdAt = now;
+		this.updatedAt = now;
+	}
+
+	@PreUpdate
+	void onUpdate() {
+		this.updatedAt = OffsetDateTime.now();
+	}
+
+	public void update(AssetType type, String name, Long balance, String memo) {
+		if (type != null) {
+			this.type = type;
+		}
+		if (name != null && !name.isBlank()) {
+			this.name = name.trim();
+		}
+		if (balance != null) {
+			this.balance = balance;
+		}
+		if (memo != null) {
+			this.memo = memo.trim().isEmpty() ? null : memo.trim();
+		}
+	}
+
+	public Long getId() {
+		return id;
+	}
+
+	public AssetType getType() {
+		return type;
+	}
+
+	public String getName() {
+		return name;
+	}
+
+	public Long getBalance() {
+		return balance;
+	}
+
+	public String getMemo() {
+		return memo;
+	}
+
+	public OffsetDateTime getCreatedAt() {
+		return createdAt;
+	}
+
+	public OffsetDateTime getUpdatedAt() {
+		return updatedAt;
+	}
+}

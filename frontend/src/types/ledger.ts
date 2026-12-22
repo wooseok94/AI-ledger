@@ -1,6 +1,46 @@
 export type TransactionType = 'EXPENSE' | 'INCOME';
 export type StatsPeriod = 'DAILY' | 'MONTHLY' | 'YEARLY';
 export type ActiveTab = 'stats' | 'more';
+export type MoreSection = 'menu' | 'assets' | 'budget' | 'payments' | 'categories' | 'history';
+export type AssetType = 'BANK' | 'CASH' | 'PAY' | 'SAVINGS' | 'OTHER';
+
+export interface Asset {
+  id: number;
+  type: AssetType;
+  name: string;
+  balance: number;
+  memo: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AssetOverview {
+  totalBalance: number;
+  assetCount: number;
+  assets: Asset[];
+}
+
+export interface CreateAssetPayload {
+  type: AssetType;
+  name: string;
+  balance: number;
+  memo?: string;
+}
+
+export interface UpdateAssetPayload {
+  type?: AssetType;
+  name?: string;
+  balance?: number;
+  memo?: string;
+}
+
+export const ASSET_TYPE_LABELS: Record<AssetType, string> = {
+  BANK: '은행 계좌',
+  CASH: '현금',
+  PAY: '간편결제 (페이)',
+  SAVINGS: '예·적금',
+  OTHER: '기타 자산',
+};
 
 export interface ParsedLedgerEntry {
   transactionDate: string;
