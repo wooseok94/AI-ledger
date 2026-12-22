@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight, RotateCcw, TrendingDown, TrendingUp } from 'lucide-react';
-import type { LedgerSummary, PeriodBudgets, StatsPeriod } from '../types/ledger';
+import type { LedgerSummary, StatsPeriod } from '../types/ledger';
+import { getBudgetAmount, getPeriodKeyFromSelection, type BudgetMap } from '../utils/budget';
 import { formatCompactWon, formatFullKoreanDate, formatWeekRange, formatWon } from '../utils/format';
 
 interface StatsDashboardProps {
@@ -8,7 +9,7 @@ interface StatsDashboardProps {
   selectedYear: number;
   selectedMonth: number;
   summary: LedgerSummary | null;
-  budgets: PeriodBudgets;
+  budgetMap: BudgetMap;
   showNetBalance: boolean;
   showBudgetInStats: boolean;
   selectedCategoryFilter: string | null;
@@ -43,7 +44,7 @@ export function StatsDashboard({
   selectedYear,
   selectedMonth,
   summary,
-  budgets,
+  budgetMap,
   showNetBalance,
   showBudgetInStats,
   selectedCategoryFilter,
@@ -83,7 +84,13 @@ export function StatsDashboard({
           ? '이번달'
           : '올해';
 
-  const currentPeriodBudget = budgets[period] ?? 0;
+  const currentPeriodKey = getPeriodKeyFromSelection(
+    period,
+    selectedDate,
+    selectedYear,
+    selectedMonth
+  );
+  const currentPeriodBudget = getBudgetAmount(budgetMap, period, currentPeriodKey);
   const budgetUsagePct =
     currentPeriodBudget > 0 ? Math.round((totalExpense / currentPeriodBudget) * 100) : null;
   const remainingBudget = currentPeriodBudget - totalExpense;

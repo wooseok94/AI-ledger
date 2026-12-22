@@ -13,6 +13,7 @@ import type {
   AppSettings,
   Asset,
   AssetOverview,
+  BudgetUpsertPayload,
   CardItem,
   ComposerDraftState,
   CreateAssetPayload,
@@ -28,6 +29,7 @@ import type {
   UpdateCardPayload,
   UpdateLedgerEntryPayload,
 } from './types/ledger';
+import { budgetsToMap, type BudgetMap } from './utils/budget';
 import { getTodayIso, getWeekBounds, shiftIsoDate } from './utils/format';
 import {
   EMPTY_DRAFT,
@@ -63,14 +65,9 @@ export default function App() {
   const [checkingHealth, setCheckingHealth] = useState(false);
   const [assetOverview, setAssetOverview] = useState<AssetOverview | null>(null);
   const [cards, setCards] = useState<CardItem[]>([]);
+  const [budgetMap, setBudgetMap] = useState<BudgetMap>({});
   const [entries, setEntries] = useState<LedgerEntry[]>([]);
   const [summary, setSummary] = useState<LedgerSummary | null>(null);
-  const [currentPeriodExpenses, setCurrentPeriodExpenses] = useState<Record<StatsPeriod, number>>({
-    DAILY: 0,
-    WEEKLY: 0,
-    MONTHLY: 0,
-    YEARLY: 0,
-  });
   const [loadingStats, setLoadingStats] = useState(true);
 
   const [parsing, setParsing] = useState(false);
@@ -144,37 +141,18 @@ export default function App() {
     }
   }, []);
 
-  const loadAssetsAndCards = useCallback(async () => {
+  const loadAssetsCardsBudgets = useCallback(async () => {
     try {
-      const [overview, fetchedCards] = await Promise.all([
+      const [overview, fetchedCards, fetchedBudgets] = await Promise.all([
         ledgerApi.getAssets(),
         ledgerApi.getCards(),
+        ledgerApi.getBudgets(),
       ]);
       setAssetOverview(overview);
       setCards(fetchedCards);
+      setBudgetMap(budgetsToMap(fetchedBudgets));
     } catch {
       // backend might be restarting; main load reports connection error
-    }
-  }, []);
-
-  const loadCurrentPeriodExpenses = useCallback(async () => {
-    const nowIso = getTodayIso();
-    const [y, m] = nowIso.split('-').map(Number);
-    try {
-      const [daily, weekly, monthly, yearly] = await Promise.all([
-        ledgerApi.getSummary({ period: 'DAILY', date: nowIso }),
-        ledgerApi.getSummary({ period: 'WEEKLY', date: nowIso }),
-        ledgerApi.getSummary({ period: 'MONTHLY', year: y, month: m }),
-        ledgerApi.getSummary({ period: 'YEARLY', year: y }),
-      ]);
-      setCurrentPeriodExpenses({
-        DAILY: daily.totalExpense,
-        WEEKLY: weekly.totalExpense,
-        MONTHLY: monthly.totalExpense,
-        YEARLY: yearly.totalExpense,
-      });
-    } catch {
-      // ignore if backend unavailable
     }
   }, []);
 
@@ -202,7 +180,6 @@ export default function App() {
       ]);
       setEntries(fetchedEntries);
       setSummary(fetchedSummary);
-      void loadCurrentPeriodExpenses();
     } catch (err) {
       setErrorMessage(
         err instanceof Error
@@ -212,12 +189,12 @@ export default function App() {
     } finally {
       setLoadingStats(false);
     }
-  }, [buildCurrentQuery, loadCurrentPeriodExpenses]);
+  }, [buildCurrentQuery]);
 
   useEffect(() => {
     void refreshHealth();
-    void loadAssetsAndCards();
-  }, [refreshHealth, loadAssetsAndCards]);
+    void loadAssetsCardsBudgets();
+  }, [refreshHealth, loadAssetsCardsBudgets]);
 
   useEffect(() => {
     void loadPeriodData();
@@ -335,7 +312,7 @@ export default function App() {
     setErrorMessage(null);
     try {
       const created = await ledgerApi.createAsset(payload);
-      await loadAssetsAndCards();
+      await loadAssetsCardsBudgets();
       const linked =
         created.type === 'DEPOSIT' || created.type === 'PAY' ? created.linkedPaymentMethod : null;
       showToast(
@@ -357,7 +334,7 @@ export default function App() {
     setErrorMessage(null);
     try {
       const updated = await ledgerApi.updateAsset(id, payload);
-      await loadAssetsAndCards();
+      await loadAssetsCardsBudgets();
       showToast('자산 정보를 수정했습니다.');
       return updated;
     } catch (err) {
@@ -379,7 +356,7 @@ export default function App() {
           ledgerApi.updateAsset(a.id, { includedInTotal: selectedSet.has(a.id) })
         )
       );
-      await loadAssetsAndCards();
+      await loadAssetsCardsBudgets();
       showToast('주요 자산 선택을 저장했습니다.');
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : '주요 자산 저장에 실패했습니다.');
@@ -390,7 +367,7 @@ export default function App() {
     setErrorMessage(null);
     try {
       await Promise.all(ids.map((id) => ledgerApi.deleteAsset(id)));
-      await loadAssetsAndCards();
+      await loadAssetsCardsBudgets();
       showToast(`자산 ${ids.length}건을 삭제했습니다.`);
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : '자산 삭제에 실패했습니다.');
@@ -401,7 +378,7 @@ export default function App() {
     setErrorMessage(null);
     try {
       const created = await ledgerApi.createCard(payload);
-      await loadAssetsAndCards();
+      await loadAssetsCardsBudgets();
       showToast(`카드 "${created.name}" 등록 · 결제수단 "${created.linkedPaymentMethod}" 연동됨`);
       return created;
     } catch (err) {
@@ -417,7 +394,7 @@ export default function App() {
     setErrorMessage(null);
     try {
       const updated = await ledgerApi.updateCard(id, payload);
-      await loadAssetsAndCards();
+      await loadAssetsCardsBudgets();
       showToast('카드 정보를 수정했습니다.');
       return updated;
     } catch (err) {
@@ -430,7 +407,7 @@ export default function App() {
     setErrorMessage(null);
     try {
       await Promise.all(ids.map((id) => ledgerApi.deleteCard(id)));
-      await loadAssetsAndCards();
+      await loadAssetsCardsBudgets();
       showToast(`카드 ${ids.length}건을 삭제했습니다.`);
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : '카드 삭제에 실패했습니다.');
@@ -556,15 +533,25 @@ export default function App() {
     showToast('설정이 저장되었습니다.');
   }
 
-  function handleSaveBudget(targetPeriod: StatsPeriod, amount: number) {
-    setSettings((prev) => ({
-      ...prev,
-      budgets: {
-        ...prev.budgets,
-        [targetPeriod]: amount,
-      },
-    }));
-    showToast('예산이 저장되었습니다.');
+  async function handleUpsertBudgets(
+    payloads: BudgetUpsertPayload[],
+    toastMsg?: string
+  ): Promise<boolean> {
+    setErrorMessage(null);
+    try {
+      if (payloads.length === 1) {
+        await ledgerApi.upsertBudget(payloads[0]);
+      } else {
+        await ledgerApi.batchUpsertBudgets(payloads);
+      }
+      const latest = await ledgerApi.getBudgets();
+      setBudgetMap(budgetsToMap(latest));
+      showToast(toastMsg ?? '예산이 저장되었습니다.');
+      return true;
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : '예산 저장에 실패했습니다.');
+      return false;
+    }
   }
 
   function handleReuseHistory(rawInput: string) {
@@ -639,7 +626,7 @@ export default function App() {
               selectedYear={selectedYear}
               selectedMonth={selectedMonth}
               summary={summary}
-              budgets={settings.budgets}
+              budgetMap={budgetMap}
               showNetBalance={settings.showNetBalance}
               showBudgetInStats={settings.showBudgetInStats}
               selectedCategoryFilter={entryCategoryFilter}
@@ -696,11 +683,7 @@ export default function App() {
         )}
 
         {activeTab === 'budget' && (
-          <BudgetView
-            budgets={settings.budgets}
-            currentExpenses={currentPeriodExpenses}
-            onSaveBudget={handleSaveBudget}
-          />
+          <BudgetView budgetMap={budgetMap} onUpsertBudgets={handleUpsertBudgets} />
         )}
 
         {activeTab === 'more' && (

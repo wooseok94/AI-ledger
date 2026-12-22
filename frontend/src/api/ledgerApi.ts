@@ -2,6 +2,8 @@ import type {
   Asset,
   AssetOverview,
   AssetTimeline,
+  BudgetRecord,
+  BudgetUpsertPayload,
   CardItem,
   CreateAssetPayload,
   CreateCardPayload,
@@ -176,6 +178,25 @@ export const ledgerApi = {
   deleteCard(id: number): Promise<void> {
     return request<void>(`/api/cards/${id}`, {
       method: 'DELETE',
+    });
+  },
+
+  getBudgets(period?: StatsPeriod): Promise<BudgetRecord[]> {
+    const query = period ? `?period=${encodeURIComponent(period)}` : '';
+    return request<BudgetRecord[]>(`/api/budgets${query}`);
+  },
+
+  upsertBudget(payload: BudgetUpsertPayload): Promise<BudgetRecord> {
+    return request<BudgetRecord>('/api/budgets', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  batchUpsertBudgets(budgets: BudgetUpsertPayload[]): Promise<BudgetRecord[]> {
+    return request<BudgetRecord[]>('/api/budgets/batch', {
+      method: 'PUT',
+      body: JSON.stringify({ budgets }),
     });
   },
 };

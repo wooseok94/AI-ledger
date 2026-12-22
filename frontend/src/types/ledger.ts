@@ -73,6 +73,8 @@ export interface CardItem {
   type: CardType;
   name: string;
   linkedPaymentMethod: string;
+  linkedAssetId: number | null;
+  linkedAssetName: string | null;
   memo: string | null;
   createdAt: string;
   updatedAt: string;
@@ -81,14 +83,33 @@ export interface CardItem {
 export interface CreateCardPayload {
   type: CardType;
   name: string;
+  linkedAssetId?: number | null;
   memo?: string;
 }
 
 export interface UpdateCardPayload {
   type?: CardType;
   name?: string;
+  linkedAssetId?: number | null;
+  clearLinkedAsset?: boolean;
   memo?: string;
 }
+
+export interface BudgetRecord {
+  id: number | null;
+  period: StatsPeriod;
+  periodKey: string;
+  amount: number;
+  updatedAt: string | null;
+}
+
+export interface BudgetUpsertPayload {
+  period: StatsPeriod;
+  periodKey: string;
+  amount: number;
+}
+
+export type RoundingUnit = 1 | 10 | 100 | 1000;
 
 export const ASSET_TYPE_LABELS: Record<AssetType, string> = {
   DEPOSIT: '예금',

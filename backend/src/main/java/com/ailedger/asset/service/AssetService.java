@@ -10,6 +10,7 @@ import com.ailedger.asset.dto.CreateAssetRequest;
 import com.ailedger.asset.dto.UpdateAssetRequest;
 import com.ailedger.asset.repository.AssetBalanceHistoryRepository;
 import com.ailedger.asset.repository.AssetRepository;
+import com.ailedger.card.repository.CardRepository;
 import com.ailedger.common.exception.ResourceNotFoundException;
 import com.ailedger.ledger.domain.LedgerEntry;
 import com.ailedger.ledger.domain.TransactionType;
@@ -29,14 +30,17 @@ public class AssetService {
 	private final AssetRepository assetRepository;
 	private final AssetBalanceHistoryRepository balanceHistoryRepository;
 	private final LedgerEntryRepository ledgerEntryRepository;
+	private final CardRepository cardRepository;
 
 	public AssetService(
 			AssetRepository assetRepository,
 			AssetBalanceHistoryRepository balanceHistoryRepository,
-			LedgerEntryRepository ledgerEntryRepository) {
+			LedgerEntryRepository ledgerEntryRepository,
+			CardRepository cardRepository) {
 		this.assetRepository = assetRepository;
 		this.balanceHistoryRepository = balanceHistoryRepository;
 		this.ledgerEntryRepository = ledgerEntryRepository;
+		this.cardRepository = cardRepository;
 	}
 
 	public AssetOverviewResponse getOverview() {
@@ -96,6 +100,7 @@ public class AssetService {
 			throw new ResourceNotFoundException("자산을 찾을 수 없습니다. id=" + id);
 		}
 		ledgerEntryRepository.clearAssetReference(id);
+		cardRepository.clearLinkedAssetReference(id);
 		balanceHistoryRepository.deleteByAssetId(id);
 		assetRepository.deleteById(id);
 	}

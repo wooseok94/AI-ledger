@@ -1,6 +1,7 @@
 package com.ailedger.card;
 
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -8,6 +9,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.ailedger.asset.repository.AssetBalanceHistoryRepository;
+import com.ailedger.asset.repository.AssetRepository;
 import com.ailedger.card.repository.CardRepository;
 import com.ailedger.ledger.repository.LedgerEntryRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,6 +33,12 @@ class CardControllerTest {
 	private CardRepository cardRepository;
 
 	@Autowired
+	private AssetRepository assetRepository;
+
+	@Autowired
+	private AssetBalanceHistoryRepository balanceHistoryRepository;
+
+	@Autowired
 	private LedgerEntryRepository ledgerEntryRepository;
 
 	@Autowired
@@ -39,21 +48,41 @@ class CardControllerTest {
 	void setUp() {
 		ledgerEntryRepository.deleteAll();
 		cardRepository.deleteAll();
+		balanceHistoryRepository.deleteAll();
+		assetRepository.deleteAll();
 	}
 
 	@Test
-	void cardCrudAndCreditSummarySplitAndSafeDelete() throws Exception {
+	void cardCrudLinkedAccountAndCreditSummarySplitAndSafeDelete() throws Exception {
+		String assetRes = mockMvc.perform(post("/api/assets")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{
+									"type": "DEPOSIT",
+									"name": "카카오뱅크",
+									"balance": 1000000
+								}
+								"""))
+				.andExpect(status().isCreated())
+				.andReturn()
+				.getResponse()
+				.getContentAsString();
+		long assetId = objectMapper.readTree(assetRes).get("id").asLong();
+
 		String creditRes = mockMvc.perform(post("/api/cards")
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
 								{
 									"type": "CREDIT",
 									"name": "현대카드",
+									"linkedAssetId": %d,
 									"memo": "주력 카드"
 								}
-								"""))
+								""".formatted(assetId)))
 				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$.linkedPaymentMethod").value("신용카드 - 현대카드"))
+				.andExpect(jsonPath("$.linkedAssetId").value(assetId))
+				.andExpect(jsonPath("$.linkedAssetName").value("카카오뱅크"))
 				.andReturn()
 				.getResponse()
 				.getContentAsString();
@@ -65,15 +94,26 @@ class CardControllerTest {
 						.content("""
 								{
 									"type": "CHECK",
-									"name": "카카오뱅크 체크"
+									"name": "카카오뱅크 체크",
+									"linkedAssetId": %d
 								}
-								"""))
+								""".formatted(assetId)))
 				.andExpect(status().isCreated())
-				.andExpect(jsonPath("$.linkedPaymentMethod").value("체크카드 - 카카오뱅크 체크"));
+				.andExpect(jsonPath("$.linkedPaymentMethod").value("체크카드 - 카카오뱅크 체크"))
+				.andExpect(jsonPath("$.linkedAssetName").value("카카오뱅크"));
 
 		mockMvc.perform(get("/api/cards"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$", hasSize(2)));
+
+		// Deleting linked asset must safely unlink cards rather than failing
+		mockMvc.perform(delete("/api/assets/{id}", assetId))
+				.andExpect(status().isNoContent());
+
+		mockMvc.perform(get("/api/cards"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$[0].linkedAssetId").value(nullValue()))
+				.andExpect(jsonPath("$[0].linkedAssetName").value(nullValue()));
 
 		// Create one credit card expense and one regular (check card) expense
 		mockMvc.perform(post("/api/ledger/entries")

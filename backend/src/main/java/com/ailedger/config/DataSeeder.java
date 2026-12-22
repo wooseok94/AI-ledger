@@ -5,14 +5,20 @@ import com.ailedger.asset.domain.AssetBalanceHistory;
 import com.ailedger.asset.domain.AssetType;
 import com.ailedger.asset.repository.AssetBalanceHistoryRepository;
 import com.ailedger.asset.repository.AssetRepository;
+import com.ailedger.budget.domain.Budget;
+import com.ailedger.budget.repository.BudgetRepository;
 import com.ailedger.card.domain.Card;
 import com.ailedger.card.domain.CardType;
 import com.ailedger.card.repository.CardRepository;
 import com.ailedger.ledger.domain.LedgerEntry;
+import com.ailedger.ledger.domain.StatsPeriod;
 import com.ailedger.ledger.domain.TransactionType;
 import com.ailedger.ledger.repository.LedgerEntryRepository;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.ZoneId;
+import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
@@ -29,23 +35,29 @@ public class DataSeeder implements ApplicationRunner {
 	private final AssetRepository assetRepository;
 	private final AssetBalanceHistoryRepository balanceHistoryRepository;
 	private final CardRepository cardRepository;
+	private final BudgetRepository budgetRepository;
 	private final LedgerEntryRepository ledgerEntryRepository;
 
 	public DataSeeder(
 			AssetRepository assetRepository,
 			AssetBalanceHistoryRepository balanceHistoryRepository,
 			CardRepository cardRepository,
+			BudgetRepository budgetRepository,
 			LedgerEntryRepository ledgerEntryRepository) {
 		this.assetRepository = assetRepository;
 		this.balanceHistoryRepository = balanceHistoryRepository;
 		this.cardRepository = cardRepository;
+		this.budgetRepository = budgetRepository;
 		this.ledgerEntryRepository = ledgerEntryRepository;
 	}
 
 	@Override
 	@Transactional
 	public void run(ApplicationArguments args) {
-		if (assetRepository.count() > 0 || cardRepository.count() > 0 || ledgerEntryRepository.count() > 0) {
+		if (assetRepository.count() > 0
+				|| cardRepository.count() > 0
+				|| budgetRepository.count() > 0
+				|| ledgerEntryRepository.count() > 0) {
 			return;
 		}
 
@@ -53,7 +65,7 @@ public class DataSeeder implements ApplicationRunner {
 				AssetType.CASH, "현금", 180_000L, true, "지갑 기본 현금"));
 		Asset kakaoBank = assetRepository.save(new Asset(
 				AssetType.DEPOSIT, "카카오뱅크", 3_450_000L, true, "생활비 입출금 통장"));
-		assetRepository.save(new Asset(
+		Asset shinhan = assetRepository.save(new Asset(
 				AssetType.DEPOSIT, "신한은행", 1_200_000L, false, "비상금 계좌"));
 		assetRepository.save(new Asset(
 				AssetType.SAVINGS, "청년적금", 5_400_000L, true, "매월 30만원 자동이체"));
@@ -65,8 +77,8 @@ public class DataSeeder implements ApplicationRunner {
 				new AssetBalanceHistory(kakaoPay.getId(), 160_000L, 145_000L, "자동충전 차액 조정")));
 
 		cardRepository.saveAll(List.of(
-				new Card(CardType.CREDIT, "현대카드", "생활비 주력 신용카드"),
-				new Card(CardType.CHECK, "카카오뱅크 체크", "교통·소액 결제용")));
+				new Card(CardType.CREDIT, "현대카드", shinhan.getId(), "생활비 주력 신용카드"),
+				new Card(CardType.CHECK, "카카오뱅크 체크", kakaoBank.getId(), "교통·소액 결제용")));
 
 		LocalDate today = LocalDate.now(KOREA_ZONE);
 		LocalDate yesterday = today.minusDays(1);
@@ -74,6 +86,17 @@ public class DataSeeder implements ApplicationRunner {
 		LocalDate fiveDaysAgo = today.minusDays(5);
 		LocalDate tenDaysAgo = today.minusDays(10);
 		LocalDate lastMonth = today.minusMonths(1);
+		LocalDate thisWeekMonday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+		YearMonth currentYm = YearMonth.from(today);
+		YearMonth prevYm = currentYm.minusMonths(1);
+
+		budgetRepository.saveAll(List.of(
+				new Budget(StatsPeriod.MONTHLY, prevYm.toString(), 1_500_000L),
+				new Budget(StatsPeriod.MONTHLY, currentYm.toString(), 1_200_000L),
+				new Budget(StatsPeriod.WEEKLY, thisWeekMonday.toString(), 300_000L),
+				new Budget(StatsPeriod.DAILY, today.toString(), 45_000L),
+				new Budget(StatsPeriod.DAILY, yesterday.toString(), 45_000L),
+				new Budget(StatsPeriod.YEARLY, String.valueOf(today.getYear()), 15_000_000L)));
 
 		ledgerEntryRepository.saveAll(List.of(
 				new LedgerEntry(today, TransactionType.EXPENSE, "식비", "점심 김치찌개", 11_000L,
