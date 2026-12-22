@@ -9,6 +9,8 @@ public record AssetResponse(
 		AssetType type,
 		String name,
 		Long balance,
+		boolean includedInTotal,
+		String linkedPaymentMethod,
 		String memo,
 		OffsetDateTime createdAt,
 		OffsetDateTime updatedAt) {
@@ -19,6 +21,8 @@ public record AssetResponse(
 				asset.getType(),
 				asset.getName(),
 				asset.getBalance(),
+				asset.isIncludedInTotal(),
+				asset.linkedPaymentMethod(),
 				asset.getMemo(),
 				asset.getCreatedAt(),
 				asset.getUpdatedAt());

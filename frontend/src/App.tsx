@@ -11,6 +11,7 @@ import { StatsDashboard } from './components/StatsDashboard';
 import type {
   ActiveTab,
   AppSettings,
+  Asset,
   AssetOverview,
   ComposerDraftState,
   CreateAssetPayload,
@@ -273,29 +274,57 @@ export default function App() {
     showToast(`결제수단 ${names.length}개를 삭제했습니다.`);
   }
 
-  async function handleCreateAsset(payload: CreateAssetPayload): Promise<boolean> {
+  async function handleCreateAsset(payload: CreateAssetPayload): Promise<Asset | null> {
     setErrorMessage(null);
     try {
-      await ledgerApi.createAsset(payload);
+      const created = await ledgerApi.createAsset(payload);
       await loadAssets();
-      showToast(`자산 "${payload.name}"을(를) 등록했습니다.`);
-      return true;
+
+      const linked =
+        created.type === 'DEPOSIT' || created.type === 'PAY' ? created.linkedPaymentMethod : null;
+      if (linked) {
+        setSettings((prev) =>
+          prev.paymentMethods.includes(linked)
+            ? prev
+            : { ...prev, paymentMethods: [...prev.paymentMethods, linked] }
+        );
+        showToast(`자산 "${created.name}" 등록 · 결제수단 "${linked}" 추가됨`);
+      } else {
+        showToast(`자산 "${created.name}"을(를) 등록했습니다.`);
+      }
+      return created;
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : '자산 등록에 실패했습니다.');
-      return false;
+      return null;
     }
   }
 
-  async function handleUpdateAsset(id: number, payload: UpdateAssetPayload): Promise<boolean> {
+  async function handleUpdateAsset(
+    id: number,
+    payload: UpdateAssetPayload
+  ): Promise<Asset | null> {
     setErrorMessage(null);
     try {
-      await ledgerApi.updateAsset(id, payload);
+      const updated = await ledgerApi.updateAsset(id, payload);
       await loadAssets();
-      showToast('자산 정보를 수정했습니다.');
-      return true;
+
+      const linked =
+        updated.type === 'DEPOSIT' || updated.type === 'PAY' ? updated.linkedPaymentMethod : null;
+      if (linked) {
+        setSettings((prev) =>
+          prev.paymentMethods.includes(linked)
+            ? prev
+            : { ...prev, paymentMethods: [...prev.paymentMethods, linked] }
+        );
+      }
+
+      if (payload.includedInTotal === undefined || payload.balance !== undefined || payload.name !== undefined) {
+        showToast('자산 정보를 수정했습니다.');
+      }
+      return updated;
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : '자산 수정에 실패했습니다.');
-      return false;
+      return null;
     }
   }
 

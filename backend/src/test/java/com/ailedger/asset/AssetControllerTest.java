@@ -8,7 +8,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.ailedger.asset.repository.AssetBalanceHistoryRepository;
 import com.ailedger.asset.repository.AssetRepository;
+import com.ailedger.ledger.repository.LedgerEntryRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,34 +31,43 @@ class AssetControllerTest {
 	private AssetRepository assetRepository;
 
 	@Autowired
+	private AssetBalanceHistoryRepository balanceHistoryRepository;
+
+	@Autowired
+	private LedgerEntryRepository ledgerEntryRepository;
+
+	@Autowired
 	private ObjectMapper objectMapper;
 
 	@BeforeEach
 	void setUp() {
+		ledgerEntryRepository.deleteAll();
+		balanceHistoryRepository.deleteAll();
 		assetRepository.deleteAll();
 	}
 
 	@Test
-	void assetCrudAndTotalBalanceFlow() throws Exception {
-		String bankRes = mockMvc.perform(post("/api/assets")
+	void assetCheckboxBalanceHistoryTimelineAndSafeDelete() throws Exception {
+		String depositRes = mockMvc.perform(post("/api/assets")
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
 								{
-									"type": "BANK",
-									"name": "카카오뱅크 입출금",
+									"type": "DEPOSIT",
+									"name": "카카오뱅크",
 									"balance": 2500000,
-									"memo": "생활비 계좌"
+									"memo": "생활비 통장"
 								}
 								"""))
 				.andExpect(status().isCreated())
-				.andExpect(jsonPath("$.name").value("카카오뱅크 입출금"))
+				.andExpect(jsonPath("$.linkedPaymentMethod").value("계좌이체 - 카카오뱅크"))
+				.andExpect(jsonPath("$.includedInTotal").value(true))
 				.andReturn()
 				.getResponse()
 				.getContentAsString();
 
-		long bankId = objectMapper.readTree(bankRes).get("id").asLong();
+		long depositId = objectMapper.readTree(depositRes).get("id").asLong();
 
-		mockMvc.perform(post("/api/assets")
+		String payRes = mockMvc.perform(post("/api/assets")
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
 								{
@@ -65,30 +76,80 @@ class AssetControllerTest {
 									"balance": 120000
 								}
 								"""))
-				.andExpect(status().isCreated());
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.linkedPaymentMethod").value("페이결제(이체) - 카카오페이"))
+				.andReturn()
+				.getResponse()
+				.getContentAsString();
+
+		long payId = objectMapper.readTree(payRes).get("id").asLong();
+
+		// Exclude pay asset from total balance
+		mockMvc.perform(patch("/api/assets/{id}", payId)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{ "includedInTotal": false }
+								"""))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.includedInTotal").value(false));
 
 		mockMvc.perform(get("/api/assets"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.totalBalance").value(2620000))
-				.andExpect(jsonPath("$.assetCount").value(2))
-				.andExpect(jsonPath("$.assets", hasSize(2)));
+				.andExpect(jsonPath("$.totalBalance").value(2500000))
+				.andExpect(jsonPath("$.includedCount").value(1))
+				.andExpect(jsonPath("$.assetCount").value(2));
 
-		mockMvc.perform(patch("/api/assets/{id}", bankId)
+		// Adjust deposit balance -> records balance history
+		mockMvc.perform(patch("/api/assets/{id}", depositId)
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
 								{
-									"balance": 3000000
+									"balance": 2650000,
+									"adjustmentReason": "실제 통장 잔액 맞춤"
 								}
 								"""))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.balance").value(3000000));
+				.andExpect(jsonPath("$.balance").value(2650000));
 
-		mockMvc.perform(delete("/api/assets/{id}", bankId))
+		// Create ledger entry with linked payment method
+		mockMvc.perform(post("/api/ledger/entries")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{
+									"entries": [
+										{
+											"transactionDate": "2026-12-22",
+											"type": "EXPENSE",
+											"category": "식비",
+											"item": "장보기",
+											"amount": 43000,
+											"paymentMethod": "계좌이체 - 카카오뱅크"
+										}
+									]
+								}
+								"""))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$[0].assetId").value(depositId));
+
+		// Check asset timeline returns both linked transactions and balance histories
+		mockMvc.perform(get("/api/assets/{id}/timeline", depositId))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.totalExpense").value(43000))
+				.andExpect(jsonPath("$.transactions", hasSize(1)))
+				.andExpect(jsonPath("$.transactions[0].item").value("장보기"))
+				.andExpect(jsonPath("$.balanceHistories", hasSize(1)))
+				.andExpect(jsonPath("$.balanceHistories[0].previousBalance").value(2500000))
+				.andExpect(jsonPath("$.balanceHistories[0].newBalance").value(2650000))
+				.andExpect(jsonPath("$.balanceHistories[0].diffAmount").value(150000))
+				.andExpect(jsonPath("$.balanceHistories[0].reason").value("실제 통장 잔액 맞춤"));
+
+		// Deleting the asset must preserve historical ledger entries
+		mockMvc.perform(delete("/api/assets/{id}", depositId))
 				.andExpect(status().isNoContent());
 
-		mockMvc.perform(get("/api/assets"))
+		mockMvc.perform(get("/api/ledger/entries").param("year", "2026").param("month", "12"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.totalBalance").value(120000))
-				.andExpect(jsonPath("$.assetCount").value(1));
+				.andExpect(jsonPath("$", hasSize(1)))
+				.andExpect(jsonPath("$[0].paymentMethod").value("계좌이체 - 카카오뱅크"));
 	}
 }

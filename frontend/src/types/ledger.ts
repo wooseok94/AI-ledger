@@ -2,13 +2,15 @@ export type TransactionType = 'EXPENSE' | 'INCOME';
 export type StatsPeriod = 'DAILY' | 'MONTHLY' | 'YEARLY';
 export type ActiveTab = 'stats' | 'assets' | 'budget' | 'more';
 export type MoreSection = 'menu' | 'payments' | 'categories' | 'history';
-export type AssetType = 'BANK' | 'CASH' | 'PAY' | 'SAVINGS' | 'OTHER';
+export type AssetType = 'DEPOSIT' | 'SAVINGS' | 'CASH' | 'PAY' | 'OTHER';
 
 export interface Asset {
   id: number;
   type: AssetType;
   name: string;
   balance: number;
+  includedInTotal: boolean;
+  linkedPaymentMethod: string | null;
   memo: string | null;
   createdAt: string;
   updatedAt: string;
@@ -16,14 +18,34 @@ export interface Asset {
 
 export interface AssetOverview {
   totalBalance: number;
+  includedCount: number;
   assetCount: number;
   assets: Asset[];
+}
+
+export interface AssetBalanceHistory {
+  id: number;
+  assetId: number;
+  previousBalance: number;
+  newBalance: number;
+  diffAmount: number;
+  reason: string | null;
+  createdAt: string;
+}
+
+export interface AssetTimeline {
+  asset: Asset;
+  totalIncome: number;
+  totalExpense: number;
+  transactions: LedgerEntry[];
+  balanceHistories: AssetBalanceHistory[];
 }
 
 export interface CreateAssetPayload {
   type: AssetType;
   name: string;
   balance: number;
+  includedInTotal?: boolean;
   memo?: string;
 }
 
@@ -31,15 +53,17 @@ export interface UpdateAssetPayload {
   type?: AssetType;
   name?: string;
   balance?: number;
+  includedInTotal?: boolean;
   memo?: string;
+  adjustmentReason?: string;
 }
 
 export const ASSET_TYPE_LABELS: Record<AssetType, string> = {
-  BANK: '은행 계좌',
+  DEPOSIT: '예금',
+  SAVINGS: '적금',
   CASH: '현금',
-  PAY: '간편결제 (페이)',
-  SAVINGS: '예·적금',
-  OTHER: '기타 자산',
+  PAY: '페이 계좌',
+  OTHER: '기타',
 };
 
 export interface ParsedLedgerEntry {

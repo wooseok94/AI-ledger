@@ -1,9 +1,9 @@
 package com.ailedger.asset.domain;
 
 public enum AssetType {
-	BANK,
+	DEPOSIT,
+	SAVINGS,
 	CASH,
 	PAY,
-	SAVINGS,
 	OTHER
 }

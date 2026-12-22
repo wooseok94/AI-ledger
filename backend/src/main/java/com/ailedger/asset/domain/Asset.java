@@ -30,6 +30,9 @@ public class Asset {
 	@Column(nullable = false)
 	private Long balance;
 
+	@Column(nullable = false)
+	private boolean includedInTotal = true;
+
 	@Column(length = 200)
 	private String memo;
 
@@ -42,10 +45,11 @@ public class Asset {
 	protected Asset() {
 	}
 
-	public Asset(AssetType type, String name, Long balance, String memo) {
+	public Asset(AssetType type, String name, Long balance, boolean includedInTotal, String memo) {
 		this.type = type;
 		this.name = name;
 		this.balance = balance;
+		this.includedInTotal = includedInTotal;
 		this.memo = memo;
 	}
 
@@ -61,7 +65,7 @@ public class Asset {
 		this.updatedAt = OffsetDateTime.now();
 	}
 
-	public void update(AssetType type, String name, Long balance, String memo) {
+	public void update(AssetType type, String name, Long balance, Boolean includedInTotal, String memo) {
 		if (type != null) {
 			this.type = type;
 		}
@@ -71,9 +75,21 @@ public class Asset {
 		if (balance != null) {
 			this.balance = balance;
 		}
+		if (includedInTotal != null) {
+			this.includedInTotal = includedInTotal;
+		}
 		if (memo != null) {
 			this.memo = memo.trim().isEmpty() ? null : memo.trim();
 		}
+	}
+
+	public String linkedPaymentMethod() {
+		return switch (this.type) {
+			case DEPOSIT -> "계좌이체 - " + this.name;
+			case PAY -> "페이결제(이체) - " + this.name;
+			case CASH -> "현금";
+			default -> null;
+		};
 	}
 
 	public Long getId() {
@@ -90,6 +106,10 @@ public class Asset {
 
 	public Long getBalance() {
 		return balance;
+	}
+
+	public boolean isIncludedInTotal() {
+		return includedInTotal;
 	}
 
 	public String getMemo() {

@@ -1,6 +1,7 @@
 import type {
   Asset,
   AssetOverview,
+  AssetTimeline,
   CreateAssetPayload,
   HealthStatus,
   LedgerEntry,
@@ -125,6 +126,10 @@ export const ledgerApi = {
 
   getAssets(): Promise<AssetOverview> {
     return request<AssetOverview>('/api/assets');
+  },
+
+  getAssetTimeline(id: number): Promise<AssetTimeline> {
+    return request<AssetTimeline>(`/api/assets/${id}/timeline`);
   },
 
   createAsset(payload: CreateAssetPayload): Promise<Asset> {

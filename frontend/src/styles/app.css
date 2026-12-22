@@ -1890,3 +1890,152 @@ html.dark .menu-icon.amber {
 .history-list.full {
   max-height: none;
 }
+
+/* v0.7.0 Asset Overview Checkboxes, Settings Icon, Detail Timeline */
+.asset-hero-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.25rem;
+}
+
+.asset-hero-header .asset-hero-label {
+  margin-bottom: 0;
+}
+
+.hero-settings-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.hero-settings-btn:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.asset-hero-memo {
+  margin: 0.35rem 0 0;
+  font-size: 0.78rem;
+  opacity: 0.85;
+}
+
+.asset-overview-row {
+  padding: 0.65rem 0.75rem;
+  transition: opacity 0.15s ease, border-color 0.15s ease;
+}
+
+.asset-overview-row.excluded {
+  opacity: 0.54;
+}
+
+.asset-include-checkbox {
+  width: 19px;
+  height: 19px;
+  accent-color: var(--primary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.asset-row-btn {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  padding: 0.1rem 0;
+  color: inherit;
+  font-family: inherit;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  cursor: pointer;
+  text-align: left;
+}
+
+.asset-row-info {
+  min-width: 0;
+}
+
+.asset-row-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+
+.row-chevron {
+  color: var(--text-muted);
+}
+
+.linked-hint {
+  margin: 0.65rem 0 0;
+  padding: 0.45rem 0.65rem;
+  border-radius: 8px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 0.76rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.timeline-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.timeline-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.75rem 0.82rem;
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+
+.timeline-item.adjustment {
+  border-style: dashed;
+  border-color: var(--border-strong);
+}
+
+.adj-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.24rem;
+  font-size: 0.71rem;
+  font-weight: 700;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.15);
+  color: #b45309;
+}
+
+html.dark .adj-badge {
+  color: #fbbf24;
+}
+
+.adj-flow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.adj-flow strong {
+  color: var(--text);
+}

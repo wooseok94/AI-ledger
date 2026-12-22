@@ -2,6 +2,7 @@ package com.ailedger.asset.controller;
 
 import com.ailedger.asset.dto.AssetOverviewResponse;
 import com.ailedger.asset.dto.AssetResponse;
+import com.ailedger.asset.dto.AssetTimelineResponse;
 import com.ailedger.asset.dto.CreateAssetRequest;
 import com.ailedger.asset.dto.UpdateAssetRequest;
 import com.ailedger.asset.service.AssetService;
@@ -30,6 +31,11 @@ public class AssetController {
 	@GetMapping
 	public AssetOverviewResponse getOverview() {
 		return assetService.getOverview();
+	}
+
+	@GetMapping("/{id}/timeline")
+	public AssetTimelineResponse getTimeline(@PathVariable Long id) {
+		return assetService.getTimeline(id);
 	}
 
 	@PostMapping

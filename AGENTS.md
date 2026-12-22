@@ -1,5 +1,11 @@
 # AI-ledger Agent Guidelines
 
+## Review-Before-Implementation Workflow (Required)
+
+- Whenever the user requests new features, UI adjustments, or backend changes in `AI-ledger`, **DO NOT start editing code immediately**.
+- First summarize the user's requirements clearly (including any edge cases or confirmation points) and present them for the user's review (검수).
+- Proceed with implementation only after the user confirms the reviewed summary.
+
 ## Attribution Rules (Required)
 
 - Every Git commit created or modified by Gemini (Antigravity) MUST include the following Git trailer at the end of the commit message:

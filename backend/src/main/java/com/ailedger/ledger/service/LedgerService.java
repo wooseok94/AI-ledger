@@ -1,5 +1,7 @@
 package com.ailedger.ledger.service;
 
+import com.ailedger.asset.domain.Asset;
+import com.ailedger.asset.repository.AssetRepository;
 import com.ailedger.common.exception.ResourceNotFoundException;
 import com.ailedger.ledger.ai.LedgerParser;
 import com.ailedger.ledger.domain.LedgerEntry;
@@ -31,10 +33,15 @@ public class LedgerService {
 	private static final ZoneId KOREA_ZONE = ZoneId.of("Asia/Seoul");
 
 	private final LedgerEntryRepository ledgerEntryRepository;
+	private final AssetRepository assetRepository;
 	private final LedgerParser ledgerParser;
 
-	public LedgerService(LedgerEntryRepository ledgerEntryRepository, LedgerParser ledgerParser) {
+	public LedgerService(
+			LedgerEntryRepository ledgerEntryRepository,
+			AssetRepository assetRepository,
+			LedgerParser ledgerParser) {
 		this.ledgerEntryRepository = ledgerEntryRepository;
+		this.assetRepository = assetRepository;
 		this.ledgerParser = ledgerParser;
 	}
 
@@ -56,17 +63,23 @@ public class LedgerService {
 		String rawInput = request.rawInput() != null && !request.rawInput().isBlank()
 				? request.rawInput().trim()
 				: null;
+		List<Asset> allAssets = assetRepository.findAllByOrderByBalanceDescIdAsc();
 
 		List<LedgerEntry> entities = request.entries().stream()
-				.map(item -> new LedgerEntry(
-						item.transactionDate(),
-						item.type(),
-						item.category().trim(),
-						item.item().trim(),
-						item.amount(),
-						item.paymentMethod().trim(),
-						item.memo() != null && !item.memo().isBlank() ? item.memo().trim() : null,
-						rawInput))
+				.map(item -> {
+					String paymentMethod = item.paymentMethod().trim();
+					Long matchedAssetId = resolveAssetId(paymentMethod, allAssets);
+					return new LedgerEntry(
+							item.transactionDate(),
+							item.type(),
+							item.category().trim(),
+							item.item().trim(),
+							item.amount(),
+							paymentMethod,
+							matchedAssetId,
+							item.memo() != null && !item.memo().isBlank() ? item.memo().trim() : null,
+							rawInput);
+				})
 				.toList();
 
 		return ledgerEntryRepository.saveAll(entities).stream()
@@ -88,6 +101,11 @@ public class LedgerService {
 		LedgerEntry entry = ledgerEntryRepository.findById(id)
 				.orElseThrow(() -> new ResourceNotFoundException("거래 내역을 찾을 수 없습니다. id=" + id));
 
+		boolean paymentUpdated = request.paymentMethod() != null && !request.paymentMethod().isBlank();
+		Long matchedAssetId = paymentUpdated
+				? resolveAssetId(request.paymentMethod().trim(), assetRepository.findAllByOrderByBalanceDescIdAsc())
+				: null;
+
 		entry.update(
 				request.transactionDate(),
 				request.type(),
@@ -95,6 +113,8 @@ public class LedgerService {
 				request.item(),
 				request.amount(),
 				request.paymentMethod(),
+				matchedAssetId,
+				paymentUpdated,
 				request.memo());
 
 		return LedgerEntryResponse.from(entry);
@@ -207,6 +227,25 @@ public class LedgerService {
 						null);
 			}
 		};
+	}
+
+	private Long resolveAssetId(String paymentMethod, List<Asset> assets) {
+		if (paymentMethod == null || paymentMethod.isBlank() || assets.isEmpty()) {
+			return null;
+		}
+		String trimmed = paymentMethod.trim();
+		for (Asset asset : assets) {
+			String linked = asset.linkedPaymentMethod();
+			if (linked != null && linked.equals(trimmed)) {
+				return asset.getId();
+			}
+		}
+		for (Asset asset : assets) {
+			if (asset.getName().equals(trimmed)) {
+				return asset.getId();
+			}
+		}
+		return null;
 	}
 
 	private record DateRange(

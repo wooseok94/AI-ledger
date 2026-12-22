@@ -10,6 +10,9 @@ public record UpdateAssetRequest(
 		String name,
 		@PositiveOrZero(message = "잔액은 0원 이상이어야 합니다.")
 		Long balance,
+		Boolean includedInTotal,
 		@Size(max = 200, message = "메모는 200자 이하로 입력해 주세요.")
-		String memo) {
+		String memo,
+		@Size(max = 200, message = "수정 사유는 200자 이하로 입력해 주세요.")
+		String adjustmentReason) {
 }

@@ -40,6 +40,9 @@ public class LedgerEntry {
 	@Column(nullable = false, length = 40)
 	private String paymentMethod;
 
+	@Column(name = "asset_id")
+	private Long assetId;
+
 	@Column(length = 300)
 	private String memo;
 
@@ -62,6 +65,7 @@ public class LedgerEntry {
 			String item,
 			Long amount,
 			String paymentMethod,
+			Long assetId,
 			String memo,
 			String rawInput) {
 		this.transactionDate = transactionDate;
@@ -70,6 +74,7 @@ public class LedgerEntry {
 		this.item = item;
 		this.amount = amount;
 		this.paymentMethod = paymentMethod;
+		this.assetId = assetId;
 		this.memo = memo;
 		this.rawInput = rawInput;
 	}
@@ -93,6 +98,8 @@ public class LedgerEntry {
 			String item,
 			Long amount,
 			String paymentMethod,
+			Long assetId,
+			boolean updateAssetId,
 			String memo) {
 		if (transactionDate != null) {
 			this.transactionDate = transactionDate;
@@ -111,6 +118,9 @@ public class LedgerEntry {
 		}
 		if (paymentMethod != null && !paymentMethod.isBlank()) {
 			this.paymentMethod = paymentMethod.trim();
+		}
+		if (updateAssetId) {
+			this.assetId = assetId;
 		}
 		if (memo != null) {
 			this.memo = memo.trim();
@@ -143,6 +153,10 @@ public class LedgerEntry {
 
 	public String getPaymentMethod() {
 		return paymentMethod;
+	}
+
+	public Long getAssetId() {
+		return assetId;
 	}
 
 	public String getMemo() {
