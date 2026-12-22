@@ -1,5 +1,6 @@
 package com.ailedger.ledger.controller;
 
+import com.ailedger.ledger.domain.StatsPeriod;
 import com.ailedger.ledger.dto.CreateLedgerEntriesRequest;
 import com.ailedger.ledger.dto.LedgerEntryResponse;
 import com.ailedger.ledger.dto.MonthlySummaryResponse;
@@ -8,7 +9,9 @@ import com.ailedger.ledger.dto.ParseLedgerResponse;
 import com.ailedger.ledger.dto.UpdateLedgerEntryRequest;
 import com.ailedger.ledger.service.LedgerService;
 import jakarta.validation.Valid;
+import java.time.LocalDate;
 import java.util.List;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -44,9 +47,11 @@ public class LedgerController {
 
 	@GetMapping("/entries")
 	public List<LedgerEntryResponse> getEntries(
+			@RequestParam(defaultValue = "MONTHLY") StatsPeriod period,
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
 			@RequestParam(required = false) Integer year,
 			@RequestParam(required = false) Integer month) {
-		return ledgerService.getMonthlyEntries(year, month);
+		return ledgerService.getEntries(period, date, year, month);
 	}
 
 	@PatchMapping("/entries/{id}")
@@ -64,8 +69,10 @@ public class LedgerController {
 
 	@GetMapping("/summary")
 	public MonthlySummaryResponse getSummary(
+			@RequestParam(defaultValue = "MONTHLY") StatsPeriod period,
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
 			@RequestParam(required = false) Integer year,
 			@RequestParam(required = false) Integer month) {
-		return ledgerService.getMonthlySummary(year, month);
+		return ledgerService.getSummary(period, date, year, month);
 	}
 }

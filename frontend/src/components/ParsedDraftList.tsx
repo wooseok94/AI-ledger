@@ -11,6 +11,7 @@ interface ParsedDraftListProps {
   rawInput: string;
   drafts: ParsedLedgerEntry[];
   saving: boolean;
+  defaultPaymentMethod?: string;
   onChange: (next: ParsedLedgerEntry[]) => void;
   onSave: () => Promise<void>;
   onCancel: () => void;
@@ -20,6 +21,7 @@ export function ParsedDraftList({
   rawInput,
   drafts,
   saving,
+  defaultPaymentMethod = '카드',
   onChange,
   onSave,
   onCancel,
@@ -56,7 +58,7 @@ export function ParsedDraftList({
         category: '식비',
         item: '',
         amount: 0,
-        paymentMethod: '카드',
+        paymentMethod: defaultPaymentMethod,
         memo: null,
       },
     ]);

@@ -167,4 +167,51 @@ class LedgerControllerTest {
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("NOT_FOUND"));
 	}
+
+	@Test
+	void dailyAndYearlySummaryQueries() throws Exception {
+		mockMvc.perform(post("/api/ledger/entries")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{
+									"entries": [
+										{
+											"transactionDate": "2026-12-22",
+											"type": "EXPENSE",
+											"category": "식비",
+											"item": "점심",
+											"amount": 11000,
+											"paymentMethod": "카드"
+										},
+										{
+											"transactionDate": "2026-11-10",
+											"type": "EXPENSE",
+											"category": "교통",
+											"item": "택시",
+											"amount": 15000,
+											"paymentMethod": "카드"
+										}
+									]
+								}
+								"""))
+				.andExpect(status().isCreated());
+
+		mockMvc.perform(get("/api/ledger/summary")
+						.param("period", "DAILY")
+						.param("date", "2026-12-22"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.period").value("DAILY"))
+				.andExpect(jsonPath("$.totalExpense").value(11000))
+				.andExpect(jsonPath("$.entryCount").value(1));
+
+		mockMvc.perform(get("/api/ledger/summary")
+						.param("period", "YEARLY")
+						.param("year", "2026"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.period").value("YEARLY"))
+				.andExpect(jsonPath("$.totalExpense").value(26000))
+				.andExpect(jsonPath("$.monthlyTrend", hasSize(12)))
+				.andExpect(jsonPath("$.monthlyTrend[10].totalExpense").value(15000))
+				.andExpect(jsonPath("$.monthlyTrend[11].totalExpense").value(11000));
+	}
 }

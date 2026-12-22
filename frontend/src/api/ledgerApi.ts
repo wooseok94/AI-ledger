@@ -1,13 +1,36 @@
 import type {
   HealthStatus,
   LedgerEntry,
-  MonthlySummary,
+  LedgerSummary,
   ParsedLedgerEntry,
   ParseLedgerResponse,
+  StatsPeriod,
   UpdateLedgerEntryPayload,
 } from '../types/ledger';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') ?? '';
+
+export interface PeriodQuery {
+  period: StatsPeriod;
+  date?: string;
+  year?: number;
+  month?: number;
+}
+
+function buildPeriodParams(query: PeriodQuery): string {
+  const params = new URLSearchParams();
+  params.set('period', query.period);
+  if (query.period === 'DAILY' && query.date) {
+    params.set('date', query.date);
+  }
+  if (query.year !== undefined) {
+    params.set('year', String(query.year));
+  }
+  if (query.period === 'MONTHLY' && query.month !== undefined) {
+    params.set('month', String(query.month));
+  }
+  return params.toString();
+}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, {
@@ -60,8 +83,8 @@ export const ledgerApi = {
     });
   },
 
-  getEntries(year: number, month: number): Promise<LedgerEntry[]> {
-    return request<LedgerEntry[]>(`/api/ledger/entries?year=${year}&month=${month}`);
+  getEntries(query: PeriodQuery): Promise<LedgerEntry[]> {
+    return request<LedgerEntry[]>(`/api/ledger/entries?${buildPeriodParams(query)}`);
   },
 
   updateEntry(id: number, payload: UpdateLedgerEntryPayload): Promise<LedgerEntry> {
@@ -77,7 +100,7 @@ export const ledgerApi = {
     });
   },
 
-  getSummary(year: number, month: number): Promise<MonthlySummary> {
-    return request<MonthlySummary>(`/api/ledger/summary?year=${year}&month=${month}`);
+  getSummary(query: PeriodQuery): Promise<LedgerSummary> {
+    return request<LedgerSummary>(`/api/ledger/summary?${buildPeriodParams(query)}`);
   },
 };

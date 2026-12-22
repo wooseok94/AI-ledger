@@ -32,6 +32,13 @@ AI-ledger/
 
 ## 버전 히스토리 (Changelog)
 
+### `v0.4.0` *(2026-12-22)*
+- 모바일 중심 UI 전면 개편: 하단 고정 3버튼 네비게이션 바(`통계` · `+` · `더보기`) 적용
+- 일별(`DAILY`) / 월별(`MONTHLY`) / 년별(`YEARLY`) 기간 조회 및 연간 월별 지출 추이 API·차트 구현
+- 현재 재정 상태 히어로 카드(순수지·수입·지출 + 월 목표 예산 사용률 바) 추가
+- 중앙 `+` 바텀 시트 팝업 입력창 구현 (스와이프/닫기로 내리기 + `localStorage` 자동 임시저장으로 내용 유지)
+- `더보기` 설정 화면 추가 (월 목표 예산, 기본 결제수단, 다크 모드, 서버/AI 상태 확인)
+
 ### `v0.3.0` *(2026-12-10)*
 - React 19 + TypeScript + Vite 기반 모바일 친화적 웹앱(PWA) 프론트엔드 구현
 - 대화형 자연어 입력 패널 + 빠른 예시 칩 + AI 분석 결과 확인/수정 카드 UI 구현
@@ -56,10 +63,10 @@ AI-ledger/
 | `GET` | `/api/health` | 서버 상태 및 Gemini 설정 확인 |
 | `POST` | `/api/ledger/parse` | 자연어 문장 → 구조화된 거래 항목 후보 파싱 (Gemini API) |
 | `POST` | `/api/ledger/entries` | 거래 항목 단건/다건 저장 |
-| `GET` | `/api/ledger/entries?year=2026&month=12` | 월별 거래 내역 조회 |
+| `GET` | `/api/ledger/entries?period=DAILY\|MONTHLY\|YEARLY` | 일별/월별/년별 거래 내역 조회 |
 | `PATCH` | `/api/ledger/entries/{id}` | 거래 내역 수정 |
 | `DELETE` | `/api/ledger/entries/{id}` | 거래 내역 삭제 |
-| `GET` | `/api/ledger/summary?year=2026&month=12` | 월별 수입/지출 합계 및 카테고리별 집계 |
+| `GET` | `/api/ledger/summary?period=DAILY\|MONTHLY\|YEARLY` | 기간별 수입/지출 합계, 카테고리 집계, 연간 월별 추이 |
 
 ---
 

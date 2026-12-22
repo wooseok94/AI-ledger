@@ -3,6 +3,7 @@ package com.ailedger.ledger.service;
 import com.ailedger.common.exception.ResourceNotFoundException;
 import com.ailedger.ledger.ai.LedgerParser;
 import com.ailedger.ledger.domain.LedgerEntry;
+import com.ailedger.ledger.domain.StatsPeriod;
 import com.ailedger.ledger.domain.TransactionType;
 import com.ailedger.ledger.dto.CreateLedgerEntriesRequest;
 import com.ailedger.ledger.dto.LedgerEntryResponse;
@@ -15,6 +16,7 @@ import com.ailedger.ledger.repository.LedgerEntryRepository;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -67,11 +69,10 @@ public class LedgerService {
 				.toList();
 	}
 
-	public List<LedgerEntryResponse> getMonthlyEntries(Integer year, Integer month) {
-		YearMonth target = resolveYearMonth(year, month);
+	public List<LedgerEntryResponse> getEntries(StatsPeriod period, LocalDate date, Integer year, Integer month) {
+		DateRange range = resolveRange(period, date, year, month);
 		return ledgerEntryRepository
-				.findByTransactionDateBetweenOrderByTransactionDateDescIdDesc(
-						target.atDay(1), target.atEndOfMonth())
+				.findByTransactionDateBetweenOrderByTransactionDateDescIdDesc(range.start(), range.end())
 				.stream()
 				.map(LedgerEntryResponse::from)
 				.toList();
@@ -102,11 +103,10 @@ public class LedgerService {
 		ledgerEntryRepository.deleteById(id);
 	}
 
-	public MonthlySummaryResponse getMonthlySummary(Integer year, Integer month) {
-		YearMonth target = resolveYearMonth(year, month);
+	public MonthlySummaryResponse getSummary(StatsPeriod period, LocalDate date, Integer year, Integer month) {
+		DateRange range = resolveRange(period, date, year, month);
 		List<LedgerEntry> entries = ledgerEntryRepository
-				.findByTransactionDateBetweenOrderByTransactionDateDescIdDesc(
-						target.atDay(1), target.atEndOfMonth());
+				.findByTransactionDateBetweenOrderByTransactionDateDescIdDesc(range.start(), range.end());
 
 		long totalIncome = entries.stream()
 				.filter(e -> e.getType() == TransactionType.INCOME)
@@ -130,23 +130,85 @@ public class LedgerService {
 				.sorted(Comparator.comparingLong(MonthlySummaryResponse.CategoryBreakdown::totalAmount).reversed())
 				.toList();
 
+		List<MonthlySummaryResponse.MonthlyTrend> monthlyTrend = List.of();
+		if (range.period() == StatsPeriod.YEARLY) {
+			Map<Integer, List<LedgerEntry>> byMonth = entries.stream()
+					.collect(Collectors.groupingBy(e -> e.getTransactionDate().getMonthValue()));
+			List<MonthlySummaryResponse.MonthlyTrend> trends = new ArrayList<>(12);
+			for (int m = 1; m <= 12; m++) {
+				List<LedgerEntry> monthEntries = byMonth.getOrDefault(m, List.of());
+				long mIncome = monthEntries.stream()
+						.filter(e -> e.getType() == TransactionType.INCOME)
+						.mapToLong(LedgerEntry::getAmount)
+						.sum();
+				long mExpense = monthEntries.stream()
+						.filter(e -> e.getType() == TransactionType.EXPENSE)
+						.mapToLong(LedgerEntry::getAmount)
+						.sum();
+				trends.add(new MonthlySummaryResponse.MonthlyTrend(m, mIncome, mExpense));
+			}
+			monthlyTrend = trends;
+		}
+
 		return new MonthlySummaryResponse(
-				target.getYear(),
-				target.getMonthValue(),
+				range.period(),
+				range.start(),
+				range.end(),
+				range.year(),
+				range.month(),
 				totalIncome,
 				totalExpense,
 				totalIncome - totalExpense,
 				entries.size(),
-				breakdown);
+				breakdown,
+				monthlyTrend);
 	}
 
-	private YearMonth resolveYearMonth(Integer year, Integer month) {
-		YearMonth now = YearMonth.now(KOREA_ZONE);
-		int resolvedYear = year != null ? year : now.getYear();
-		int resolvedMonth = month != null ? month : now.getMonthValue();
-		if (resolvedMonth < 1 || resolvedMonth > 12) {
-			throw new IllegalArgumentException("month는 1에서 12 사이여야 합니다.");
-		}
-		return YearMonth.of(resolvedYear, resolvedMonth);
+	private DateRange resolveRange(StatsPeriod period, LocalDate date, Integer year, Integer month) {
+		StatsPeriod resolvedPeriod = period != null ? period : StatsPeriod.MONTHLY;
+		LocalDate today = LocalDate.now(KOREA_ZONE);
+
+		return switch (resolvedPeriod) {
+			case DAILY -> {
+				LocalDate targetDate = date != null ? date : today;
+				yield new DateRange(
+						StatsPeriod.DAILY,
+						targetDate,
+						targetDate,
+						targetDate.getYear(),
+						targetDate.getMonthValue());
+			}
+			case MONTHLY -> {
+				int resolvedYear = year != null ? year : today.getYear();
+				int resolvedMonth = month != null ? month : today.getMonthValue();
+				if (resolvedMonth < 1 || resolvedMonth > 12) {
+					throw new IllegalArgumentException("month는 1에서 12 사이여야 합니다.");
+				}
+				YearMonth ym = YearMonth.of(resolvedYear, resolvedMonth);
+				yield new DateRange(
+						StatsPeriod.MONTHLY,
+						ym.atDay(1),
+						ym.atEndOfMonth(),
+						resolvedYear,
+						resolvedMonth);
+			}
+			case YEARLY -> {
+				int resolvedYear = year != null ? year : today.getYear();
+				yield new DateRange(
+						StatsPeriod.YEARLY,
+						LocalDate.of(resolvedYear, 1, 1),
+						LocalDate.of(resolvedYear, 12, 31),
+						resolvedYear,
+						null);
+			}
+		};
+	}
+
+	private record DateRange(
+			StatsPeriod period,
+			LocalDate start,
+			LocalDate end,
+			int year,
+			Integer month) {
 	}
 }

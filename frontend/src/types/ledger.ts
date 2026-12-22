@@ -1,4 +1,6 @@
 export type TransactionType = 'EXPENSE' | 'INCOME';
+export type StatsPeriod = 'DAILY' | 'MONTHLY' | 'YEARLY';
+export type ActiveTab = 'stats' | 'more';
 
 export interface ParsedLedgerEntry {
   transactionDate: string;
@@ -28,14 +30,24 @@ export interface CategoryBreakdown {
   count: number;
 }
 
-export interface MonthlySummary {
-  year: number;
+export interface MonthlyTrend {
   month: number;
+  totalIncome: number;
+  totalExpense: number;
+}
+
+export interface LedgerSummary {
+  period: StatsPeriod;
+  startDate: string;
+  endDate: string;
+  year: number;
+  month: number | null;
   totalIncome: number;
   totalExpense: number;
   netAmount: number;
   entryCount: number;
   expenseByCategory: CategoryBreakdown[];
+  monthlyTrend: MonthlyTrend[];
 }
 
 export interface HealthStatus {
@@ -54,6 +66,18 @@ export interface UpdateLedgerEntryPayload {
   amount?: number;
   paymentMethod?: string;
   memo?: string;
+}
+
+export interface AppSettings {
+  monthlyBudget: number;
+  defaultPaymentMethod: string;
+  darkMode: boolean;
+}
+
+export interface ComposerDraftState {
+  message: string;
+  rawInput: string;
+  entries: ParsedLedgerEntry[] | null;
 }
 
 export const EXPENSE_CATEGORIES = [

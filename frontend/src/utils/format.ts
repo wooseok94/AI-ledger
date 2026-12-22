@@ -4,6 +4,17 @@ export function formatWon(amount: number): string {
   return `${amount.toLocaleString('ko-KR')}원`;
 }
 
+export function formatCompactWon(amount: number): string {
+  if (amount >= 100_000_000) {
+    return `${(amount / 100_000_000).toFixed(1)}억`;
+  }
+  if (amount >= 10_000) {
+    const man = Math.round(amount / 10_000);
+    return `${man.toLocaleString('ko-KR')}만`;
+  }
+  return amount.toLocaleString('ko-KR');
+}
+
 export function formatKoreanDate(isoDate: string): string {
   const parts = isoDate.split('-').map(Number);
   if (parts.length !== 3 || parts.some(Number.isNaN)) {
@@ -15,10 +26,30 @@ export function formatKoreanDate(isoDate: string): string {
   return `${month}월 ${day}일 (${weekday})`;
 }
 
+export function formatFullKoreanDate(isoDate: string): string {
+  const parts = isoDate.split('-').map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) {
+    return isoDate;
+  }
+  const [year, month, day] = parts;
+  const date = new Date(year, month - 1, day);
+  const weekday = WEEKDAYS[date.getDay()];
+  return `${year}년 ${month}월 ${day}일 (${weekday})`;
+}
+
 export function getTodayIso(): string {
   const now = new Date();
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, '0');
   const d = String(now.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
+}
+
+export function shiftIsoDate(isoDate: string, deltaDays: number): string {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const date = new Date(y, m - 1, d + deltaDays);
+  const ny = date.getFullYear();
+  const nm = String(date.getMonth() + 1).padStart(2, '0');
+  const nd = String(date.getDate()).padStart(2, '0');
+  return `${ny}-${nm}-${nd}`;
 }
