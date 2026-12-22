@@ -26,3 +26,6 @@ gemini:
   model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
   base-url: https://generativelanguage.googleapis.com/v1beta
   daily-limit: ${GEMINI_DAILY_LIMIT:1500}
+
+app:
+  seed-dummy-data: true

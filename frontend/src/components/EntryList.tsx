@@ -18,7 +18,6 @@ interface EntryListProps {
   onChangeTypeFilter: (next: EntryTypeFilter) => void;
   onChangeCategoryFilter: (next: string | null) => void;
   onAddCategory: (type: TransactionType, name: string) => void;
-  onAddPaymentMethod: (name: string) => void;
   onUpdate: (id: number, payload: UpdateLedgerEntryPayload) => Promise<void>;
   onDelete: (id: number) => Promise<void>;
 }
@@ -35,7 +34,6 @@ export function EntryList({
   onChangeTypeFilter,
   onChangeCategoryFilter,
   onAddCategory,
-  onAddPaymentMethod,
   onUpdate,
   onDelete,
 }: EntryListProps) {
@@ -102,10 +100,7 @@ export function EntryList({
     return acc;
   }, new Map());
 
-  const incomeOptions =
-    incomeAssetNames.length > 0
-      ? Array.from(new Set([...incomeAssetNames, '계좌이체', '현금']))
-      : paymentMethods;
+  const incomeOptions = incomeAssetNames.length > 0 ? incomeAssetNames : ['현금'];
 
   return (
     <section className="card entries-card" aria-label="거래 내역 목록">
@@ -216,6 +211,12 @@ export function EntryList({
                       const editType = editForm.type ?? entry.type;
                       const isIncome = editType === 'INCOME';
                       const cats = isIncome ? incomeCategories : expenseCategories;
+                      const baseMethodOptions = isIncome ? incomeOptions : paymentMethods;
+                      const currentMethod = editForm.paymentMethod ?? entry.paymentMethod;
+                      const methodOptions =
+                        currentMethod && !baseMethodOptions.includes(currentMethod)
+                          ? [currentMethod, ...baseMethodOptions]
+                          : baseMethodOptions;
 
                       return (
                         <li key={entry.id} className="entry-item editing">
@@ -262,14 +263,18 @@ export function EntryList({
                             </label>
                             <label className="field">
                               <span>{isIncome ? '입금 자산' : '결제수단'}</span>
-                              <CreatableSelect
-                                value={editForm.paymentMethod ?? ''}
-                                options={isIncome ? incomeOptions : paymentMethods}
-                                addLabel={isIncome ? '입금 자산 입력' : '결제수단 추가'}
-                                placeholder={isIncome ? '예: 카카오뱅크' : '새 결제수단명'}
-                                onChange={(val) => setEditForm({ ...editForm, paymentMethod: val })}
-                                onAddOption={onAddPaymentMethod}
-                              />
+                              <select
+                                value={currentMethod}
+                                onChange={(e) =>
+                                  setEditForm({ ...editForm, paymentMethod: e.target.value })
+                                }
+                              >
+                                {methodOptions.map((opt) => (
+                                  <option key={opt} value={opt}>
+                                    {opt}
+                                  </option>
+                                ))}
+                              </select>
                             </label>
                             <label className="field">
                               <span>메모</span>

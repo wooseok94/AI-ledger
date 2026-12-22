@@ -1,24 +1,33 @@
 import {
   DEFAULT_EXPENSE_CATEGORIES,
   DEFAULT_INCOME_CATEGORIES,
-  DEFAULT_PAYMENT_METHODS,
   type AppSettings,
   type ComposerDraftState,
   type InputHistoryItem,
+  type PeriodBudgets,
+  type StatsPeriod,
 } from '../types/ledger';
 
-const SETTINGS_KEY = 'ai-ledger:settings:v2';
-const LEGACY_SETTINGS_KEY = 'ai-ledger:settings:v1';
+const SETTINGS_KEY = 'ai-ledger:settings:v3';
+const LEGACY_SETTINGS_KEY = 'ai-ledger:settings:v2';
 const DRAFT_KEY = 'ai-ledger:composer-draft:v1';
 const HISTORY_KEY = 'ai-ledger:input-history:v1';
 
+const DEFAULT_BUDGETS: PeriodBudgets = {
+  DAILY: 0,
+  WEEKLY: 0,
+  MONTHLY: 0,
+  YEARLY: 0,
+};
+
 export const DEFAULT_SETTINGS: AppSettings = {
-  monthlyBudget: 0,
-  defaultPaymentMethod: '카드',
-  paymentMethods: [...DEFAULT_PAYMENT_METHODS],
+  budgets: { ...DEFAULT_BUDGETS },
+  defaultPaymentMethod: '현금',
   expenseCategories: [...DEFAULT_EXPENSE_CATEGORIES],
   incomeCategories: [...DEFAULT_INCOME_CATEGORIES],
+  defaultStatsPeriod: 'MONTHLY',
   showNetBalance: true,
+  showBudgetInStats: true,
   darkMode: false,
 };
 
@@ -41,30 +50,46 @@ function normalizeStringList(value: unknown, fallback: string[]): string[] {
   return cleaned.length > 0 ? cleaned : [...fallback];
 }
 
+function safeBudget(val: unknown): number {
+  return typeof val === 'number' && Number.isFinite(val) && val >= 0 ? val : 0;
+}
+
+function safePeriod(val: unknown): StatsPeriod {
+  if (val === 'DAILY' || val === 'WEEKLY' || val === 'MONTHLY' || val === 'YEARLY') {
+    return val;
+  }
+  return 'MONTHLY';
+}
+
 export function loadSettings(): AppSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY) ?? localStorage.getItem(LEGACY_SETTINGS_KEY);
     if (!raw) return DEFAULT_SETTINGS;
-    const parsed = JSON.parse(raw) as Partial<AppSettings>;
-    const paymentMethods = normalizeStringList(parsed.paymentMethods, DEFAULT_PAYMENT_METHODS);
-    const defaultPayment =
-      typeof parsed.defaultPaymentMethod === 'string' && parsed.defaultPaymentMethod.trim()
-        ? parsed.defaultPaymentMethod.trim()
-        : paymentMethods[0];
-    if (!paymentMethods.includes(defaultPayment)) {
-      paymentMethods.unshift(defaultPayment);
-    }
+    const parsed = JSON.parse(raw) as Partial<AppSettings> & { monthlyBudget?: number };
+
+    const budgets: PeriodBudgets = parsed.budgets
+      ? {
+          DAILY: safeBudget(parsed.budgets.DAILY),
+          WEEKLY: safeBudget(parsed.budgets.WEEKLY),
+          MONTHLY: safeBudget(parsed.budgets.MONTHLY),
+          YEARLY: safeBudget(parsed.budgets.YEARLY),
+        }
+      : {
+          ...DEFAULT_BUDGETS,
+          MONTHLY: safeBudget(parsed.monthlyBudget),
+        };
 
     return {
-      monthlyBudget:
-        typeof parsed.monthlyBudget === 'number' && parsed.monthlyBudget >= 0
-          ? parsed.monthlyBudget
-          : 0,
-      defaultPaymentMethod: defaultPayment,
-      paymentMethods,
+      budgets,
+      defaultPaymentMethod:
+        typeof parsed.defaultPaymentMethod === 'string' && parsed.defaultPaymentMethod.trim()
+          ? parsed.defaultPaymentMethod.trim()
+          : '현금',
       expenseCategories: normalizeStringList(parsed.expenseCategories, DEFAULT_EXPENSE_CATEGORIES),
       incomeCategories: normalizeStringList(parsed.incomeCategories, DEFAULT_INCOME_CATEGORIES),
+      defaultStatsPeriod: safePeriod(parsed.defaultStatsPeriod),
       showNetBalance: parsed.showNetBalance !== false,
+      showBudgetInStats: parsed.showBudgetInStats !== false,
       darkMode: Boolean(parsed.darkMode),
     };
   } catch {

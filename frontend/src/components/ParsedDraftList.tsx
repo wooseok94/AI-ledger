@@ -13,7 +13,6 @@ interface ParsedDraftListProps {
   defaultPaymentMethod: string;
   onChange: (next: ParsedLedgerEntry[]) => void;
   onAddCategory: (type: TransactionType, name: string) => void;
-  onAddPaymentMethod: (name: string) => void;
   onOpenChatAppend: () => void;
   onSave: () => Promise<void>;
 }
@@ -28,14 +27,10 @@ export function ParsedDraftList({
   defaultPaymentMethod,
   onChange,
   onAddCategory,
-  onAddPaymentMethod,
   onOpenChatAppend,
   onSave,
 }: ParsedDraftListProps) {
-  const incomeOptions =
-    incomeAssetNames.length > 0
-      ? Array.from(new Set([...incomeAssetNames, '계좌이체', '현금']))
-      : paymentMethods;
+  const incomeOptions = incomeAssetNames.length > 0 ? incomeAssetNames : ['현금'];
 
   function updateItem<K extends keyof ParsedLedgerEntry>(
     index: number,
@@ -50,8 +45,8 @@ export function ParsedDraftList({
         if (!categories.includes(updated.category)) {
           updated.category = categories[0] ?? '기타';
         }
-        if (value === 'INCOME' && incomeAssetNames.length > 0 && !incomeOptions.includes(updated.paymentMethod)) {
-          updated.paymentMethod = incomeAssetNames[0];
+        if (value === 'INCOME' && !incomeOptions.includes(updated.paymentMethod)) {
+          updated.paymentMethod = incomeOptions[0];
         } else if (value === 'EXPENSE' && !paymentMethods.includes(updated.paymentMethod)) {
           updated.paymentMethod = defaultPaymentMethod;
         }
@@ -105,6 +100,11 @@ export function ParsedDraftList({
           {drafts.map((entry, idx) => {
             const isIncome = entry.type === 'INCOME';
             const categories = isIncome ? incomeCategories : expenseCategories;
+            const baseMethodOptions = isIncome ? incomeOptions : paymentMethods;
+            const methodOptions =
+              entry.paymentMethod && !baseMethodOptions.includes(entry.paymentMethod)
+                ? [entry.paymentMethod, ...baseMethodOptions]
+                : baseMethodOptions;
 
             return (
               <div key={idx} className="draft-row">
@@ -177,14 +177,16 @@ export function ParsedDraftList({
 
                   <label className="field">
                     <span>{isIncome ? '입금 자산' : '결제수단'}</span>
-                    <CreatableSelect
+                    <select
                       value={entry.paymentMethod}
-                      options={isIncome ? incomeOptions : paymentMethods}
-                      addLabel={isIncome ? '입금 자산 입력' : '결제수단 추가'}
-                      placeholder={isIncome ? '예: 카카오뱅크' : '새 결제수단명'}
-                      onChange={(val) => updateItem(idx, 'paymentMethod', val)}
-                      onAddOption={onAddPaymentMethod}
-                    />
+                      onChange={(e) => updateItem(idx, 'paymentMethod', e.target.value)}
+                    >
+                      {methodOptions.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
                   </label>
 
                   <label className="field">

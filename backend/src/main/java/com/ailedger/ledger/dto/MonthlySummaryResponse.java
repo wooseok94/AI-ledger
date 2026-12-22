@@ -12,6 +12,8 @@ public record MonthlySummaryResponse(
 		Integer month,
 		long totalIncome,
 		long totalExpense,
+		long regularExpense,
+		long creditCardExpense,
 		long netAmount,
 		long entryCount,
 		List<CategoryBreakdown> expenseByCategory,

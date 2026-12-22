@@ -1,0 +1,115 @@
+package com.ailedger.config;
+
+import com.ailedger.asset.domain.Asset;
+import com.ailedger.asset.domain.AssetBalanceHistory;
+import com.ailedger.asset.domain.AssetType;
+import com.ailedger.asset.repository.AssetBalanceHistoryRepository;
+import com.ailedger.asset.repository.AssetRepository;
+import com.ailedger.card.domain.Card;
+import com.ailedger.card.domain.CardType;
+import com.ailedger.card.repository.CardRepository;
+import com.ailedger.ledger.domain.LedgerEntry;
+import com.ailedger.ledger.domain.TransactionType;
+import com.ailedger.ledger.repository.LedgerEntryRepository;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.List;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+@Component
+@ConditionalOnProperty(name = "app.seed-dummy-data", havingValue = "true")
+public class DataSeeder implements ApplicationRunner {
+
+	private static final ZoneId KOREA_ZONE = ZoneId.of("Asia/Seoul");
+
+	private final AssetRepository assetRepository;
+	private final AssetBalanceHistoryRepository balanceHistoryRepository;
+	private final CardRepository cardRepository;
+	private final LedgerEntryRepository ledgerEntryRepository;
+
+	public DataSeeder(
+			AssetRepository assetRepository,
+			AssetBalanceHistoryRepository balanceHistoryRepository,
+			CardRepository cardRepository,
+			LedgerEntryRepository ledgerEntryRepository) {
+		this.assetRepository = assetRepository;
+		this.balanceHistoryRepository = balanceHistoryRepository;
+		this.cardRepository = cardRepository;
+		this.ledgerEntryRepository = ledgerEntryRepository;
+	}
+
+	@Override
+	@Transactional
+	public void run(ApplicationArguments args) {
+		if (assetRepository.count() > 0 || cardRepository.count() > 0 || ledgerEntryRepository.count() > 0) {
+			return;
+		}
+
+		Asset cash = assetRepository.save(new Asset(
+				AssetType.CASH, "현금", 180_000L, true, "지갑 기본 현금"));
+		Asset kakaoBank = assetRepository.save(new Asset(
+				AssetType.DEPOSIT, "카카오뱅크", 3_450_000L, true, "생활비 입출금 통장"));
+		assetRepository.save(new Asset(
+				AssetType.DEPOSIT, "신한은행", 1_200_000L, false, "비상금 계좌"));
+		assetRepository.save(new Asset(
+				AssetType.SAVINGS, "청년적금", 5_400_000L, true, "매월 30만원 자동이체"));
+		Asset kakaoPay = assetRepository.save(new Asset(
+				AssetType.PAY, "카카오페이", 145_000L, true, "간편결제 잔액"));
+
+		balanceHistoryRepository.saveAll(List.of(
+				new AssetBalanceHistory(kakaoBank.getId(), 3_200_000L, 3_450_000L, "실제 통장 잔액 맞춤 (이자 포함)"),
+				new AssetBalanceHistory(kakaoPay.getId(), 160_000L, 145_000L, "자동충전 차액 조정")));
+
+		cardRepository.saveAll(List.of(
+				new Card(CardType.CREDIT, "현대카드", "생활비 주력 신용카드"),
+				new Card(CardType.CHECK, "카카오뱅크 체크", "교통·소액 결제용")));
+
+		LocalDate today = LocalDate.now(KOREA_ZONE);
+		LocalDate yesterday = today.minusDays(1);
+		LocalDate twoDaysAgo = today.minusDays(2);
+		LocalDate fiveDaysAgo = today.minusDays(5);
+		LocalDate tenDaysAgo = today.minusDays(10);
+		LocalDate lastMonth = today.minusMonths(1);
+
+		ledgerEntryRepository.saveAll(List.of(
+				new LedgerEntry(today, TransactionType.EXPENSE, "식비", "점심 김치찌개", 11_000L,
+						"신용카드 - 현대카드", null, "직장 근처 식당", "오늘 점심 김치찌개 11000원 현대카드"),
+				new LedgerEntry(today, TransactionType.EXPENSE, "카페/간식", "아이스 아메리카노", 4_500L,
+						"페이결제(이체) - 카카오페이", kakaoPay.getId(), null, "커피 4500원 카카오페이"),
+				new LedgerEntry(today, TransactionType.EXPENSE, "교통", "지하철·버스", 3_100L,
+						"체크카드 - 카카오뱅크 체크", null, "출퇴근", null),
+
+				new LedgerEntry(yesterday, TransactionType.EXPENSE, "생활/마트", "이마트 장보기", 58_400L,
+						"신용카드 - 현대카드", null, "주간 식재료", "어제 마트 장보기 58400원 현대카드"),
+				new LedgerEntry(yesterday, TransactionType.EXPENSE, "카페/간식", "베이커리 빵", 12_000L,
+						"현금", cash.getId(), "동네 빵집", "어제 빵 12000원 현금"),
+
+				new LedgerEntry(twoDaysAgo, TransactionType.EXPENSE, "식비", "저녁 삼겹살", 46_000L,
+						"신용카드 - 현대카드", null, "외식", null),
+				new LedgerEntry(twoDaysAgo, TransactionType.INCOME, "부수입", "중고거래 판매", 65_000L,
+						"카카오페이", kakaoPay.getId(), "당근마켓", null),
+
+				new LedgerEntry(fiveDaysAgo, TransactionType.EXPENSE, "주거/통신", "휴대폰 통신비", 55_000L,
+						"계좌이체 - 카카오뱅크", kakaoBank.getId(), "자동이체", null),
+				new LedgerEntry(fiveDaysAgo, TransactionType.EXPENSE, "쇼핑", "겨울 니트", 79_000L,
+						"신용카드 - 현대카드", null, "온라인 쇼핑", null),
+
+				new LedgerEntry(tenDaysAgo, TransactionType.INCOME, "급여", "월급", 3_200_000L,
+						"카카오뱅크", kakaoBank.getId(), "정기 급여", null),
+				new LedgerEntry(tenDaysAgo, TransactionType.EXPENSE, "의료/건강", "약국 감기약", 8_500L,
+						"체크카드 - 카카오뱅크 체크", null, null, null),
+				new LedgerEntry(tenDaysAgo, TransactionType.EXPENSE, "문화/여가", "영화 예매", 30_000L,
+						"신용카드 - 현대카드", null, "주말 영화", null),
+
+				new LedgerEntry(lastMonth, TransactionType.INCOME, "급여", "지난달 월급", 3_200_000L,
+						"카카오뱅크", kakaoBank.getId(), null, null),
+				new LedgerEntry(lastMonth, TransactionType.EXPENSE, "식비", "지난달 외식", 92_000L,
+						"신용카드 - 현대카드", null, null, null),
+				new LedgerEntry(lastMonth, TransactionType.EXPENSE, "생활/마트", "지난달 생필품", 64_000L,
+						"계좌이체 - 카카오뱅크", kakaoBank.getId(), null, null)));
+	}
+}

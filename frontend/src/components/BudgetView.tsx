@@ -1,47 +1,86 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Check, Wallet } from 'lucide-react';
+import type { PeriodBudgets, StatsPeriod } from '../types/ledger';
 import { formatWon } from '../utils/format';
 
 interface BudgetViewProps {
-  monthlyBudget: number;
-  currentMonthExpense: number;
-  onSaveMonthlyBudget: (budget: number) => void;
+  budgets: PeriodBudgets;
+  currentExpenses: Record<StatsPeriod, number>;
+  onSaveBudget: (period: StatsPeriod, amount: number) => void;
 }
 
-const BUDGET_PRESETS = [1_000_000, 1_500_000, 2_000_000, 3_000_000];
+const PERIOD_TABS: { value: StatsPeriod; label: string; title: string; currentLabel: string }[] = [
+  { value: 'DAILY', label: '일별', title: '일 목표 예산', currentLabel: '오늘 지출' },
+  { value: 'WEEKLY', label: '주별', title: '주 목표 예산', currentLabel: '이번 주 지출' },
+  { value: 'MONTHLY', label: '월별', title: '월 목표 예산', currentLabel: '이번 달 지출' },
+  { value: 'YEARLY', label: '년별', title: '연 목표 예산', currentLabel: '올해 지출' },
+];
 
-export function BudgetView({
-  monthlyBudget,
-  currentMonthExpense,
-  onSaveMonthlyBudget,
-}: BudgetViewProps) {
+const PRESETS_BY_PERIOD: Record<StatsPeriod, number[]> = {
+  DAILY: [20_000, 30_000, 50_000, 100_000],
+  WEEKLY: [100_000, 200_000, 300_000, 500_000],
+  MONTHLY: [1_000_000, 1_500_000, 2_000_000, 3_000_000],
+  YEARLY: [10_000_000, 20_000_000, 30_000_000, 50_000_000],
+};
+
+function formatPreset(amount: number): string {
+  if (amount >= 10_000) {
+    return `${(amount / 10_000).toLocaleString('ko-KR')}만원`;
+  }
+  return formatWon(amount);
+}
+
+export function BudgetView({ budgets, currentExpenses, onSaveBudget }: BudgetViewProps) {
+  const [activePeriod, setActivePeriod] = useState<StatsPeriod>('MONTHLY');
+  const currentBudget = budgets[activePeriod] ?? 0;
+  const currentExpense = currentExpenses[activePeriod] ?? 0;
+
   const [budgetInput, setBudgetInput] = useState(
-    monthlyBudget > 0 ? String(monthlyBudget) : ''
+    currentBudget > 0 ? String(currentBudget) : ''
   );
 
   useEffect(() => {
-    setBudgetInput(monthlyBudget > 0 ? String(monthlyBudget) : '');
-  }, [monthlyBudget]);
+    setBudgetInput(currentBudget > 0 ? String(currentBudget) : '');
+  }, [activePeriod, currentBudget]);
 
+  const meta = PERIOD_TABS.find((t) => t.value === activePeriod)!;
+  const presets = PRESETS_BY_PERIOD[activePeriod];
   const budgetUsagePct =
-    monthlyBudget > 0 ? Math.round((currentMonthExpense / monthlyBudget) * 100) : null;
-  const remaining = monthlyBudget - currentMonthExpense;
+    currentBudget > 0 ? Math.round((currentExpense / currentBudget) * 100) : null;
+  const remaining = currentBudget - currentExpense;
 
   function handleBudgetSubmit(e: FormEvent) {
     e.preventDefault();
     const numeric = Number(budgetInput.replace(/[^\d]/g, '')) || 0;
-    onSaveMonthlyBudget(numeric);
+    onSaveBudget(activePeriod, numeric);
   }
 
   return (
     <div className="settings-stack">
+      <section className="card period-card" aria-label="예산 기간 선택">
+        <div className="segmented-control four-col" role="tablist">
+          {PERIOD_TABS.map((tab) => (
+            <button
+              key={tab.value}
+              type="button"
+              role="tab"
+              aria-selected={activePeriod === tab.value}
+              className={`seg-btn ${activePeriod === tab.value ? 'active' : ''}`}
+              onClick={() => setActivePeriod(tab.value)}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      </section>
+
       <section className="card">
         <div className="card-header">
           <div className="card-title-row">
             <Wallet className="icon-accent" size={18} />
-            <h2>월 목표 예산</h2>
+            <h2>{meta.title}</h2>
           </div>
-          {monthlyBudget > 0 && <span className="badge-pill">{formatWon(monthlyBudget)}</span>}
+          {currentBudget > 0 && <span className="badge-pill">{formatWon(currentBudget)}</span>}
         </div>
 
         <form onSubmit={handleBudgetSubmit} className="setting-form">
@@ -50,7 +89,7 @@ export function BudgetView({
               type="number"
               min={0}
               step={10000}
-              placeholder="예: 1500000 (0이면 미설정)"
+              placeholder="금액 입력 (0이면 미설정)"
               value={budgetInput}
               onChange={(e) => setBudgetInput(e.target.value)}
             />
@@ -60,26 +99,26 @@ export function BudgetView({
             </button>
           </div>
           <div className="preset-row">
-            {BUDGET_PRESETS.map((val) => (
+            {presets.map((val) => (
               <button
                 key={val}
                 type="button"
-                className={`chip-btn ${monthlyBudget === val ? 'active' : ''}`}
+                className={`chip-btn ${currentBudget === val ? 'active' : ''}`}
                 onClick={() => {
                   setBudgetInput(String(val));
-                  onSaveMonthlyBudget(val);
+                  onSaveBudget(activePeriod, val);
                 }}
               >
-                {val / 10_000}만원
+                {formatPreset(val)}
               </button>
             ))}
-            {monthlyBudget > 0 && (
+            {currentBudget > 0 && (
               <button
                 type="button"
                 className="chip-btn"
                 onClick={() => {
                   setBudgetInput('');
-                  onSaveMonthlyBudget(0);
+                  onSaveBudget(activePeriod, 0);
                 }}
               >
                 예산 해제
@@ -92,7 +131,7 @@ export function BudgetView({
       {budgetUsagePct !== null ? (
         <section className="card">
           <div className="card-header">
-            <h2>이번 달 예산 현황</h2>
+            <h2>{meta.label} 예산 현황</h2>
             <strong className={budgetUsagePct > 100 ? 'expense' : 'income'}>
               {budgetUsagePct}% 사용
             </strong>
@@ -108,12 +147,12 @@ export function BudgetView({
           </div>
           <dl className="status-dl top-gap">
             <div>
-              <dt>월 목표 예산</dt>
-              <dd>{formatWon(monthlyBudget)}</dd>
+              <dt>{meta.title}</dt>
+              <dd>{formatWon(currentBudget)}</dd>
             </div>
             <div>
-              <dt>이번 달 지출</dt>
-              <dd className="expense">{formatWon(currentMonthExpense)}</dd>
+              <dt>{meta.currentLabel}</dt>
+              <dd className="expense">{formatWon(currentExpense)}</dd>
             </div>
             <div>
               <dt>{remaining >= 0 ? '남은 예산' : '초과 금액'}</dt>
@@ -126,7 +165,7 @@ export function BudgetView({
       ) : (
         <section className="card">
           <div className="empty-compact">
-            월 목표 예산을 설정하면 이번 달 지출 진행률과 남은 예산을 실시간으로 확인할 수 있어요.
+            {meta.title}을 설정하면 지출 진행률과 남은 예산을 실시간으로 확인할 수 있어요.
           </div>
         </section>
       )}

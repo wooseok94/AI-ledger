@@ -145,6 +145,14 @@ public class LedgerService {
 				.mapToLong(LedgerEntry::getAmount)
 				.sum();
 
+		long creditCardExpense = entries.stream()
+				.filter(e -> e.getType() == TransactionType.EXPENSE)
+				.filter(e -> isCreditCardPayment(e.getPaymentMethod()))
+				.mapToLong(LedgerEntry::getAmount)
+				.sum();
+
+		long regularExpense = totalExpense - creditCardExpense;
+
 		Map<String, List<LedgerEntry>> expensesByCat = entries.stream()
 				.filter(e -> e.getType() == TransactionType.EXPENSE)
 				.collect(Collectors.groupingBy(LedgerEntry::getCategory));
@@ -185,10 +193,16 @@ public class LedgerService {
 				range.month(),
 				totalIncome,
 				totalExpense,
+				regularExpense,
+				creditCardExpense,
 				totalIncome - totalExpense,
 				entries.size(),
 				breakdown,
 				monthlyTrend);
+	}
+
+	private boolean isCreditCardPayment(String paymentMethod) {
+		return paymentMethod != null && paymentMethod.trim().startsWith("신용카드");
 	}
 
 	private DateRange resolveRange(StatsPeriod period, LocalDate date, Integer year, Integer month) {

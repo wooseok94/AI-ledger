@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, RotateCcw, TrendingDown, TrendingUp } from 'lucide-react';
-import type { LedgerSummary, StatsPeriod } from '../types/ledger';
+import type { LedgerSummary, PeriodBudgets, StatsPeriod } from '../types/ledger';
 import { formatCompactWon, formatFullKoreanDate, formatWeekRange, formatWon } from '../utils/format';
 
 interface StatsDashboardProps {
@@ -8,8 +8,9 @@ interface StatsDashboardProps {
   selectedYear: number;
   selectedMonth: number;
   summary: LedgerSummary | null;
-  monthlyBudget: number;
+  budgets: PeriodBudgets;
   showNetBalance: boolean;
+  showBudgetInStats: boolean;
   selectedCategoryFilter: string | null;
   loading: boolean;
   isCurrentPeriod: boolean;
@@ -29,14 +30,22 @@ const PERIOD_OPTIONS: { value: StatsPeriod; label: string }[] = [
   { value: 'YEARLY', label: '년별' },
 ];
 
+const BUDGET_LABEL_BY_PERIOD: Record<StatsPeriod, string> = {
+  DAILY: '일 목표 예산',
+  WEEKLY: '주 목표 예산',
+  MONTHLY: '월 목표 예산',
+  YEARLY: '연 목표 예산',
+};
+
 export function StatsDashboard({
   period,
   selectedDate,
   selectedYear,
   selectedMonth,
   summary,
-  monthlyBudget,
+  budgets,
   showNetBalance,
+  showBudgetInStats,
   selectedCategoryFilter,
   loading,
   isCurrentPeriod,
@@ -49,9 +58,10 @@ export function StatsDashboard({
   onOpenBudgetSetting,
 }: StatsDashboardProps) {
   const totalExpense = summary?.totalExpense ?? 0;
+  const regularExpense = summary?.regularExpense ?? totalExpense;
+  const creditCardExpense = summary?.creditCardExpense ?? 0;
   const totalIncome = summary?.totalIncome ?? 0;
   const netAmount = summary?.netAmount ?? 0;
-  const entryCount = summary?.entryCount ?? 0;
   const categories = summary?.expenseByCategory ?? [];
   const monthlyTrend = summary?.monthlyTrend ?? [];
 
@@ -73,11 +83,14 @@ export function StatsDashboard({
           ? '이번달'
           : '올해';
 
+  const currentPeriodBudget = budgets[period] ?? 0;
   const budgetUsagePct =
-    period === 'MONTHLY' && monthlyBudget > 0
-      ? Math.round((totalExpense / monthlyBudget) * 100)
-      : null;
-  const remainingBudget = monthlyBudget - totalExpense;
+    currentPeriodBudget > 0 ? Math.round((totalExpense / currentPeriodBudget) * 100) : null;
+  const remainingBudget = currentPeriodBudget - totalExpense;
+
+  const creditPct =
+    totalExpense > 0 ? Math.round((creditCardExpense / totalExpense) * 100) : 0;
+  const regularPct = totalExpense > 0 ? 100 - creditPct : 0;
 
   const maxMonthlyExpense = monthlyTrend.reduce(
     (max, item) => Math.max(max, item.totalExpense),
@@ -86,7 +99,6 @@ export function StatsDashboard({
 
   return (
     <div className="stats-stack">
-      {/* Period Selector (4 tabs) & Navigator */}
       <section className="card period-card" aria-label="기간 선택">
         <div className="segmented-control four-col" role="tablist" aria-label="통계 단위">
           {PERIOD_OPTIONS.map((opt) => (
@@ -124,19 +136,13 @@ export function StatsDashboard({
         </div>
       </section>
 
-      {/* Clean Finance Hero Card (No title, no net label, no asset strip) */}
       <section className={`finance-hero ${loading ? 'is-loading' : ''}`} aria-label="기간 요약">
-        {showNetBalance ? (
+        {showNetBalance && (
           <div className="hero-top-net-row">
             <strong className="hero-balance-value">
               {netAmount > 0 ? '+' : ''}
               {formatWon(netAmount)}
             </strong>
-            <span className="hero-count">총 {entryCount}건</span>
-          </div>
-        ) : (
-          <div className="hero-count-only-row">
-            <span className="hero-count">총 {entryCount}건</span>
           </div>
         )}
 
@@ -158,12 +164,35 @@ export function StatsDashboard({
           </div>
         </div>
 
-        {period === 'MONTHLY' && (
+        {creditCardExpense > 0 && totalExpense > 0 && (
+          <div className="expense-split-box" aria-label="일반 및 신용 지출 비율">
+            <div className="expense-split-meta">
+              <span className="split-item">
+                <i className="split-dot regular" />
+                일반 {formatWon(regularExpense)} ({regularPct}%)
+              </span>
+              <span className="split-item">
+                <i className="split-dot credit" />
+                신용 {formatWon(creditCardExpense)} ({creditPct}%)
+              </span>
+            </div>
+            <div className="dual-ratio-track">
+              {regularPct > 0 && (
+                <div className="dual-ratio-regular" style={{ width: `${regularPct}%` }} />
+              )}
+              <div className="dual-ratio-credit" style={{ width: `${creditPct}%` }} />
+            </div>
+          </div>
+        )}
+
+        {showBudgetInStats && (
           <div className="budget-box">
             {budgetUsagePct !== null ? (
               <>
                 <div className="budget-meta">
-                  <span>월 목표 예산 {formatWon(monthlyBudget)}</span>
+                  <span>
+                    {BUDGET_LABEL_BY_PERIOD[period]} {formatWon(currentPeriodBudget)}
+                  </span>
                   <strong className={budgetUsagePct > 100 ? 'budget-over' : ''}>
                     {budgetUsagePct}% 사용
                   </strong>
@@ -184,14 +213,13 @@ export function StatsDashboard({
               </>
             ) : (
               <button type="button" className="budget-setup-link" onClick={onOpenBudgetSetting}>
-                + 예산 탭에서 월 목표 예산을 설정하면 사용률을 볼 수 있어요
+                + 예산 탭에서 {BUDGET_LABEL_BY_PERIOD[period]}을 설정해 보세요
               </button>
             )}
           </div>
         )}
       </section>
 
-      {/* Yearly Monthly Trend Chart */}
       {period === 'YEARLY' && monthlyTrend.length > 0 && (
         <section className="card" aria-label="월별 지출 추이">
           <div className="card-header">
@@ -230,7 +258,6 @@ export function StatsDashboard({
         </section>
       )}
 
-      {/* Category Breakdown (Clickable to filter entries below) */}
       <section className="card" aria-label="카테고리별 지출 통계">
         <div className="card-header">
           <h2>카테고리별 지출</h2>

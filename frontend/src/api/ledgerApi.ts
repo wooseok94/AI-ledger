@@ -2,7 +2,9 @@ import type {
   Asset,
   AssetOverview,
   AssetTimeline,
+  CardItem,
   CreateAssetPayload,
+  CreateCardPayload,
   HealthStatus,
   LedgerEntry,
   LedgerSummary,
@@ -10,6 +12,7 @@ import type {
   ParseLedgerResponse,
   StatsPeriod,
   UpdateAssetPayload,
+  UpdateCardPayload,
   UpdateLedgerEntryPayload,
 } from '../types/ledger';
 
@@ -148,6 +151,30 @@ export const ledgerApi = {
 
   deleteAsset(id: number): Promise<void> {
     return request<void>(`/api/assets/${id}`, {
+      method: 'DELETE',
+    });
+  },
+
+  getCards(): Promise<CardItem[]> {
+    return request<CardItem[]>('/api/cards');
+  },
+
+  createCard(payload: CreateCardPayload): Promise<CardItem> {
+    return request<CardItem>('/api/cards', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateCard(id: number, payload: UpdateCardPayload): Promise<CardItem> {
+    return request<CardItem>(`/api/cards/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteCard(id: number): Promise<void> {
+    return request<void>(`/api/cards/${id}`, {
       method: 'DELETE',
     });
   },

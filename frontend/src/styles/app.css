@@ -2175,3 +2175,133 @@ html.dark .adj-badge {
   background: var(--surface-subtle);
   cursor: not-allowed;
 }
+
+/* v0.9.0 5-col assets tabs, dual expense ratio bar, inner pencil edit, card badge */
+.segmented-control.five-col {
+  grid-template-columns: repeat(5, 1fr);
+}
+
+.segmented-control.five-col .seg-btn {
+  font-size: 0.8rem;
+  padding: 0.44rem 0.2rem;
+}
+
+.expense-split-box {
+  margin-top: 0.8rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.expense-split-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  margin-bottom: 0.42rem;
+}
+
+.split-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+}
+
+.split-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  display: inline-block;
+}
+
+.split-dot.regular {
+  background: #93c5fd;
+}
+
+.split-dot.credit {
+  background: #fda4af;
+}
+
+.dual-ratio-track {
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+  display: flex;
+}
+
+.dual-ratio-regular {
+  height: 100%;
+  background: #93c5fd;
+  transition: width 0.3s ease;
+}
+
+.dual-ratio-credit {
+  height: 100%;
+  background: #fb7185;
+  transition: width 0.3s ease;
+}
+
+.input-with-inner-btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.input-with-inner-btn input {
+  width: 100%;
+  padding-right: 2.1rem;
+}
+
+.input-with-inner-btn input:disabled {
+  opacity: 0.65;
+  background: var(--surface-subtle);
+  cursor: not-allowed;
+}
+
+.inner-edit-btn {
+  position: absolute;
+  right: 4px;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.inner-edit-btn:hover {
+  background: var(--surface-subtle);
+  color: var(--primary);
+}
+
+.inner-edit-btn.active {
+  background: var(--primary);
+  color: #ffffff;
+}
+
+.cat-badge.credit-tag {
+  background: var(--expense-soft);
+  color: var(--expense);
+}
+
+.derived-hint {
+  margin: 0 0 0.75rem;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  line-height: 1.55;
+}
+
+.shortcut-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}

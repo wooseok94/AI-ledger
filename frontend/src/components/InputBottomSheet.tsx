@@ -16,7 +16,6 @@ interface InputBottomSheetProps {
   onClose: () => void;
   onChangeDraft: (next: ComposerDraftState) => void;
   onAddCategory: (type: TransactionType, name: string) => void;
-  onAddPaymentMethod: (name: string) => void;
   onParse: (message: string, append: boolean) => Promise<boolean>;
   onSaveDrafts: () => Promise<void>;
 }
@@ -40,7 +39,6 @@ export function InputBottomSheet({
   onClose,
   onChangeDraft,
   onAddCategory,
-  onAddPaymentMethod,
   onParse,
   onSaveDrafts,
 }: InputBottomSheetProps) {
@@ -232,7 +230,6 @@ export function InputBottomSheet({
                 })
               }
               onAddCategory={onAddCategory}
-              onAddPaymentMethod={onAddPaymentMethod}
               onOpenChatAppend={() => {
                 onChangeDraft({
                   ...draft,

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, CheckCircle2, Wallet } from 'lucide-react';
 import { ledgerApi, type PeriodQuery } from './api/ledgerApi';
 import { AssetsView } from './components/AssetsView';
@@ -13,8 +13,10 @@ import type {
   AppSettings,
   Asset,
   AssetOverview,
+  CardItem,
   ComposerDraftState,
   CreateAssetPayload,
+  CreateCardPayload,
   HealthStatus,
   InputHistoryItem,
   LedgerEntry,
@@ -23,6 +25,7 @@ import type {
   StatsPeriod,
   TransactionType,
   UpdateAssetPayload,
+  UpdateCardPayload,
   UpdateLedgerEntryPayload,
 } from './types/ledger';
 import { getTodayIso, getWeekBounds, shiftIsoDate } from './utils/format';
@@ -40,11 +43,12 @@ export default function App() {
   const todayIso = getTodayIso();
   const [todayYear, todayMonth] = todayIso.split('-').map(Number);
 
+  const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
   const [activeTab, setActiveTab] = useState<ActiveTab>('stats');
   const [moreSection, setMoreSection] = useState<MoreSection>('menu');
   const [sheetOpen, setSheetOpen] = useState(false);
 
-  const [period, setPeriod] = useState<StatsPeriod>('MONTHLY');
+  const [period, setPeriod] = useState<StatsPeriod>(() => loadSettings().defaultStatsPeriod);
   const [selectedDate, setSelectedDate] = useState(todayIso);
   const [selectedYear, setSelectedYear] = useState(todayYear);
   const [selectedMonth, setSelectedMonth] = useState(todayMonth);
@@ -52,16 +56,21 @@ export default function App() {
   const [entryTypeFilter, setEntryTypeFilter] = useState<EntryTypeFilter>('ALL');
   const [entryCategoryFilter, setEntryCategoryFilter] = useState<string | null>(null);
 
-  const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
   const [composerDraft, setComposerDraft] = useState<ComposerDraftState>(() => loadComposerDraft());
   const [inputHistory, setInputHistory] = useState<InputHistoryItem[]>(() => loadInputHistory());
 
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [checkingHealth, setCheckingHealth] = useState(false);
   const [assetOverview, setAssetOverview] = useState<AssetOverview | null>(null);
+  const [cards, setCards] = useState<CardItem[]>([]);
   const [entries, setEntries] = useState<LedgerEntry[]>([]);
   const [summary, setSummary] = useState<LedgerSummary | null>(null);
-  const [currentMonthExpense, setCurrentMonthExpense] = useState(0);
+  const [currentPeriodExpenses, setCurrentPeriodExpenses] = useState<Record<StatsPeriod, number>>({
+    DAILY: 0,
+    WEEKLY: 0,
+    MONTHLY: 0,
+    YEARLY: 0,
+  });
   const [loadingStats, setLoadingStats] = useState(true);
 
   const [parsing, setParsing] = useState(false);
@@ -74,7 +83,34 @@ export default function App() {
     composerDraft.message.trim().length > 0 ||
     (composerDraft.entries !== null && composerDraft.entries.length > 0);
 
-  const incomeAssetNames = (assetOverview?.assets ?? []).map((a) => a.name);
+  // Derived payment methods (Single Source of Truth: 현금 + 자산 + 카드)
+  const paymentMethods = useMemo(() => {
+    const list: string[] = ['현금'];
+    for (const card of cards) {
+      if (!list.includes(card.linkedPaymentMethod)) {
+        list.push(card.linkedPaymentMethod);
+      }
+    }
+    for (const asset of assetOverview?.assets ?? []) {
+      if (
+        (asset.type === 'DEPOSIT' || asset.type === 'PAY') &&
+        asset.linkedPaymentMethod &&
+        !list.includes(asset.linkedPaymentMethod)
+      ) {
+        list.push(asset.linkedPaymentMethod);
+      }
+    }
+    return list;
+  }, [cards, assetOverview]);
+
+  const effectiveDefaultPayment = paymentMethods.includes(settings.defaultPaymentMethod)
+    ? settings.defaultPaymentMethod
+    : paymentMethods[0] ?? '현금';
+
+  const incomeAssetNames = useMemo(
+    () => (assetOverview?.assets ?? []).map((a) => a.name),
+    [assetOverview]
+  );
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', settings.darkMode);
@@ -108,12 +144,37 @@ export default function App() {
     }
   }, []);
 
-  const loadAssets = useCallback(async () => {
+  const loadAssetsAndCards = useCallback(async () => {
     try {
-      const overview = await ledgerApi.getAssets();
+      const [overview, fetchedCards] = await Promise.all([
+        ledgerApi.getAssets(),
+        ledgerApi.getCards(),
+      ]);
       setAssetOverview(overview);
+      setCards(fetchedCards);
     } catch {
       // backend might be restarting; main load reports connection error
+    }
+  }, []);
+
+  const loadCurrentPeriodExpenses = useCallback(async () => {
+    const nowIso = getTodayIso();
+    const [y, m] = nowIso.split('-').map(Number);
+    try {
+      const [daily, weekly, monthly, yearly] = await Promise.all([
+        ledgerApi.getSummary({ period: 'DAILY', date: nowIso }),
+        ledgerApi.getSummary({ period: 'WEEKLY', date: nowIso }),
+        ledgerApi.getSummary({ period: 'MONTHLY', year: y, month: m }),
+        ledgerApi.getSummary({ period: 'YEARLY', year: y }),
+      ]);
+      setCurrentPeriodExpenses({
+        DAILY: daily.totalExpense,
+        WEEKLY: weekly.totalExpense,
+        MONTHLY: monthly.totalExpense,
+        YEARLY: yearly.totalExpense,
+      });
+    } catch {
+      // ignore if backend unavailable
     }
   }, []);
 
@@ -141,14 +202,7 @@ export default function App() {
       ]);
       setEntries(fetchedEntries);
       setSummary(fetchedSummary);
-      if (period === 'MONTHLY' && selectedYear === todayYear && selectedMonth === todayMonth) {
-        setCurrentMonthExpense(fetchedSummary.totalExpense);
-      } else {
-        ledgerApi
-          .getSummary({ period: 'MONTHLY', year: todayYear, month: todayMonth })
-          .then((s) => setCurrentMonthExpense(s.totalExpense))
-          .catch(() => {});
-      }
+      void loadCurrentPeriodExpenses();
     } catch (err) {
       setErrorMessage(
         err instanceof Error
@@ -158,12 +212,12 @@ export default function App() {
     } finally {
       setLoadingStats(false);
     }
-  }, [buildCurrentQuery, period, selectedYear, selectedMonth, todayYear, todayMonth]);
+  }, [buildCurrentQuery, loadCurrentPeriodExpenses]);
 
   useEffect(() => {
     void refreshHealth();
-    void loadAssets();
-  }, [refreshHealth, loadAssets]);
+    void loadAssetsAndCards();
+  }, [refreshHealth, loadAssetsAndCards]);
 
   useEffect(() => {
     void loadPeriodData();
@@ -277,47 +331,18 @@ export default function App() {
     showToast(`카테고리 ${names.length}개를 삭제했습니다.`);
   }
 
-  function handleAddPaymentMethod(rawName: string) {
-    const name = rawName.trim();
-    if (!name) return;
-    setSettings((prev) => {
-      if (prev.paymentMethods.includes(name)) return prev;
-      return { ...prev, paymentMethods: [...prev.paymentMethods, name] };
-    });
-    showToast(`결제수단 "${name}"이(가) 추가되었습니다.`);
-  }
-
-  function handleRemovePaymentMethods(names: string[]) {
-    const removeSet = new Set(names);
-    setSettings((prev) => {
-      const next = prev.paymentMethods.filter((m) => !removeSet.has(m));
-      if (next.length === 0) return prev;
-      const nextDefault = removeSet.has(prev.defaultPaymentMethod)
-        ? next[0]
-        : prev.defaultPaymentMethod;
-      return { ...prev, paymentMethods: next, defaultPaymentMethod: nextDefault };
-    });
-    showToast(`결제수단 ${names.length}개를 삭제했습니다.`);
-  }
-
   async function handleCreateAsset(payload: CreateAssetPayload): Promise<Asset | null> {
     setErrorMessage(null);
     try {
       const created = await ledgerApi.createAsset(payload);
-      await loadAssets();
-
+      await loadAssetsAndCards();
       const linked =
         created.type === 'DEPOSIT' || created.type === 'PAY' ? created.linkedPaymentMethod : null;
-      if (linked) {
-        setSettings((prev) =>
-          prev.paymentMethods.includes(linked)
-            ? prev
-            : { ...prev, paymentMethods: [...prev.paymentMethods, linked] }
-        );
-        showToast(`자산 "${created.name}" 등록 · 결제수단 "${linked}" 추가됨`);
-      } else {
-        showToast(`자산 "${created.name}"을(를) 등록했습니다.`);
-      }
+      showToast(
+        linked
+          ? `자산 "${created.name}" 등록 · 결제수단 "${linked}" 연동됨`
+          : `자산 "${created.name}"을(를) 등록했습니다.`
+      );
       return created;
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : '자산 등록에 실패했습니다.');
@@ -332,18 +357,7 @@ export default function App() {
     setErrorMessage(null);
     try {
       const updated = await ledgerApi.updateAsset(id, payload);
-      await loadAssets();
-
-      const linked =
-        updated.type === 'DEPOSIT' || updated.type === 'PAY' ? updated.linkedPaymentMethod : null;
-      if (linked) {
-        setSettings((prev) =>
-          prev.paymentMethods.includes(linked)
-            ? prev
-            : { ...prev, paymentMethods: [...prev.paymentMethods, linked] }
-        );
-      }
-
+      await loadAssetsAndCards();
       showToast('자산 정보를 수정했습니다.');
       return updated;
     } catch (err) {
@@ -365,10 +379,10 @@ export default function App() {
           ledgerApi.updateAsset(a.id, { includedInTotal: selectedSet.has(a.id) })
         )
       );
-      await loadAssets();
-      showToast('선택한 자산 구성을 저장했습니다.');
+      await loadAssetsAndCards();
+      showToast('주요 자산 선택을 저장했습니다.');
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : '선택한 자산 저장에 실패했습니다.');
+      setErrorMessage(err instanceof Error ? err.message : '주요 자산 저장에 실패했습니다.');
     }
   }
 
@@ -376,10 +390,50 @@ export default function App() {
     setErrorMessage(null);
     try {
       await Promise.all(ids.map((id) => ledgerApi.deleteAsset(id)));
-      await loadAssets();
+      await loadAssetsAndCards();
       showToast(`자산 ${ids.length}건을 삭제했습니다.`);
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : '자산 삭제에 실패했습니다.');
+    }
+  }
+
+  async function handleCreateCard(payload: CreateCardPayload): Promise<CardItem | null> {
+    setErrorMessage(null);
+    try {
+      const created = await ledgerApi.createCard(payload);
+      await loadAssetsAndCards();
+      showToast(`카드 "${created.name}" 등록 · 결제수단 "${created.linkedPaymentMethod}" 연동됨`);
+      return created;
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : '카드 등록에 실패했습니다.');
+      return null;
+    }
+  }
+
+  async function handleUpdateCard(
+    id: number,
+    payload: UpdateCardPayload
+  ): Promise<CardItem | null> {
+    setErrorMessage(null);
+    try {
+      const updated = await ledgerApi.updateCard(id, payload);
+      await loadAssetsAndCards();
+      showToast('카드 정보를 수정했습니다.');
+      return updated;
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : '카드 수정에 실패했습니다.');
+      return null;
+    }
+  }
+
+  async function handleDeleteCards(ids: number[]) {
+    setErrorMessage(null);
+    try {
+      await Promise.all(ids.map((id) => ledgerApi.deleteCard(id)));
+      await loadAssetsAndCards();
+      showToast(`카드 ${ids.length}건을 삭제했습니다.`);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : '카드 삭제에 실패했습니다.');
     }
   }
 
@@ -387,15 +441,13 @@ export default function App() {
     setParsing(true);
     setErrorMessage(null);
     try {
-      const combinedPaymentHints = Array.from(
-        new Set([...settings.paymentMethods, ...incomeAssetNames])
-      );
+      const combinedHints = Array.from(new Set([...paymentMethods, ...incomeAssetNames]));
       const result = await ledgerApi.parseMessage(message, {
         referenceDate: getTodayIso(),
         expenseCategories: settings.expenseCategories,
         incomeCategories: settings.incomeCategories,
-        paymentMethods: combinedPaymentHints,
-        defaultPaymentMethod: settings.defaultPaymentMethod,
+        paymentMethods: combinedHints,
+        defaultPaymentMethod: effectiveDefaultPayment,
       });
 
       setComposerDraft((prev) => {
@@ -504,9 +556,15 @@ export default function App() {
     showToast('설정이 저장되었습니다.');
   }
 
-  function handleClearDraft() {
-    setComposerDraft(EMPTY_DRAFT);
-    showToast('작성 중인 입력 내용을 비웠습니다.');
+  function handleSaveBudget(targetPeriod: StatsPeriod, amount: number) {
+    setSettings((prev) => ({
+      ...prev,
+      budgets: {
+        ...prev.budgets,
+        [targetPeriod]: amount,
+      },
+    }));
+    showToast('예산이 저장되었습니다.');
   }
 
   function handleReuseHistory(rawInput: string) {
@@ -581,8 +639,9 @@ export default function App() {
               selectedYear={selectedYear}
               selectedMonth={selectedMonth}
               summary={summary}
-              monthlyBudget={settings.monthlyBudget}
+              budgets={settings.budgets}
               showNetBalance={settings.showNetBalance}
+              showBudgetInStats={settings.showBudgetInStats}
               selectedCategoryFilter={entryCategoryFilter}
               loading={loadingStats}
               isCurrentPeriod={isCurrentPeriod}
@@ -614,7 +673,7 @@ export default function App() {
               categoryFilter={entryCategoryFilter}
               expenseCategories={settings.expenseCategories}
               incomeCategories={settings.incomeCategories}
-              paymentMethods={settings.paymentMethods}
+              paymentMethods={paymentMethods}
               incomeAssetNames={incomeAssetNames}
               onChangeTypeFilter={(next) => {
                 setEntryTypeFilter(next);
@@ -622,7 +681,6 @@ export default function App() {
               }}
               onChangeCategoryFilter={setEntryCategoryFilter}
               onAddCategory={handleAddCategory}
-              onAddPaymentMethod={handleAddPaymentMethod}
               onUpdate={handleUpdateEntry}
               onDelete={handleDeleteEntry}
             />
@@ -639,11 +697,9 @@ export default function App() {
 
         {activeTab === 'budget' && (
           <BudgetView
-            monthlyBudget={settings.monthlyBudget}
-            currentMonthExpense={currentMonthExpense}
-            onSaveMonthlyBudget={(budget) =>
-              handleSaveSettings({ ...settings, monthlyBudget: budget })
-            }
+            budgets={settings.budgets}
+            currentExpenses={currentPeriodExpenses}
+            onSaveBudget={handleSaveBudget}
           />
         )}
 
@@ -651,22 +707,23 @@ export default function App() {
           <SettingsView
             section={moreSection}
             settings={settings}
+            paymentMethods={paymentMethods}
+            cards={cards}
             health={health}
             checkingHealth={checkingHealth}
-            hasDraft={hasDraft}
             inputHistory={inputHistory}
             assetOverview={assetOverview}
             onChangeSection={setMoreSection}
             onSaveSettings={handleSaveSettings}
             onAddCategory={handleAddCategory}
             onRemoveCategories={handleRemoveCategories}
-            onAddPaymentMethod={handleAddPaymentMethod}
-            onRemovePaymentMethods={handleRemovePaymentMethods}
             onCreateAsset={handleCreateAsset}
             onUpdateAsset={handleUpdateAsset}
             onDeleteAssets={handleDeleteAssets}
+            onCreateCard={handleCreateCard}
+            onUpdateCard={handleUpdateCard}
+            onDeleteCards={handleDeleteCards}
             onRefreshHealth={() => void refreshHealth()}
-            onClearDraft={handleClearDraft}
             onReuseHistory={handleReuseHistory}
             onDeleteHistoryItem={(id) =>
               setInputHistory((prev) => prev.filter((item) => item.id !== id))
@@ -686,13 +743,12 @@ export default function App() {
         saving={savingDrafts}
         expenseCategories={settings.expenseCategories}
         incomeCategories={settings.incomeCategories}
-        paymentMethods={settings.paymentMethods}
+        paymentMethods={paymentMethods}
         incomeAssetNames={incomeAssetNames}
-        defaultPaymentMethod={settings.defaultPaymentMethod}
+        defaultPaymentMethod={effectiveDefaultPayment}
         onClose={() => setSheetOpen(false)}
         onChangeDraft={setComposerDraft}
         onAddCategory={handleAddCategory}
-        onAddPaymentMethod={handleAddPaymentMethod}
         onParse={handleParse}
         onSaveDrafts={handleSaveDrafts}
       />

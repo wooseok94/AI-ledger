@@ -7,58 +7,73 @@ import {
   ExternalLink,
   History,
   Landmark,
-  Lock,
-  LockOpen,
   Moon,
   Pencil,
   Plus,
   RefreshCw,
   Server,
+  SlidersHorizontal,
   Sun,
   Tag,
   Trash2,
+  WalletCards,
   X,
 } from 'lucide-react';
 import {
   ASSET_TYPE_LABELS,
+  CARD_TYPE_LABELS,
   type AppSettings,
   type Asset,
   type AssetOverview,
   type AssetType,
+  type CardItem,
+  type CardType,
   type CreateAssetPayload,
+  type CreateCardPayload,
   type HealthStatus,
   type InputHistoryItem,
   type MoreSection,
+  type StatsPeriod,
   type TransactionType,
   type UpdateAssetPayload,
+  type UpdateCardPayload,
 } from '../types/ledger';
 import { formatWon } from '../utils/format';
 
 interface SettingsViewProps {
   section: MoreSection;
   settings: AppSettings;
+  paymentMethods: string[];
+  cards: CardItem[];
   health: HealthStatus | null;
   checkingHealth: boolean;
-  hasDraft: boolean;
   inputHistory: InputHistoryItem[];
   assetOverview: AssetOverview | null;
   onChangeSection: (section: MoreSection) => void;
   onSaveSettings: (next: AppSettings) => void;
   onAddCategory: (type: TransactionType, name: string) => void;
   onRemoveCategories: (type: TransactionType, names: string[]) => void;
-  onAddPaymentMethod: (name: string) => void;
-  onRemovePaymentMethods: (names: string[]) => void;
   onCreateAsset: (payload: CreateAssetPayload) => Promise<Asset | null>;
   onUpdateAsset: (id: number, payload: UpdateAssetPayload) => Promise<Asset | null>;
   onDeleteAssets: (ids: number[]) => Promise<void>;
+  onCreateCard: (payload: CreateCardPayload) => Promise<CardItem | null>;
+  onUpdateCard: (id: number, payload: UpdateCardPayload) => Promise<CardItem | null>;
+  onDeleteCards: (ids: number[]) => Promise<void>;
   onRefreshHealth: () => void;
-  onClearDraft: () => void;
   onReuseHistory: (rawInput: string) => void;
   onDeleteHistoryItem: (id: string) => void;
   onClearHistory: () => void;
 }
 
 const ASSET_TYPES: AssetType[] = ['DEPOSIT', 'SAVINGS', 'CASH', 'PAY', 'OTHER'];
+const CARD_TYPES: CardType[] = ['CREDIT', 'CHECK'];
+const PERIOD_LABELS: Record<StatsPeriod, string> = {
+  DAILY: '일별',
+  WEEKLY: '주별',
+  MONTHLY: '월별',
+  YEARLY: '년별',
+};
+const PERIOD_ORDER: StatsPeriod[] = ['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'];
 
 function formatHistoryTime(iso: string): string {
   const date = new Date(iso);
@@ -70,7 +85,7 @@ function formatHistoryTime(iso: string): string {
   return `${m}/${d} ${hh}:${mm}`;
 }
 
-function previewLinkedPayment(type: AssetType, name: string): string | null {
+function previewLinkedAssetPayment(type: AssetType, name: string): string | null {
   const trimmed = name.trim();
   if (!trimmed) return null;
   if (type === 'DEPOSIT') return `계좌이체 - ${trimmed}`;
@@ -78,25 +93,32 @@ function previewLinkedPayment(type: AssetType, name: string): string | null {
   return null;
 }
 
+function previewLinkedCardPayment(type: CardType, name: string): string | null {
+  const trimmed = name.trim();
+  if (!trimmed) return null;
+  return `${CARD_TYPE_LABELS[type]} - ${trimmed}`;
+}
+
 export function SettingsView({
   section,
   settings,
+  paymentMethods,
+  cards,
   health,
   checkingHealth,
-  hasDraft,
   inputHistory,
   assetOverview,
   onChangeSection,
   onSaveSettings,
   onAddCategory,
   onRemoveCategories,
-  onAddPaymentMethod,
-  onRemovePaymentMethods,
   onCreateAsset,
   onUpdateAsset,
   onDeleteAssets,
+  onCreateCard,
+  onUpdateCard,
+  onDeleteCards,
   onRefreshHealth,
-  onClearDraft,
   onReuseHistory,
   onDeleteHistoryItem,
   onClearHistory,
@@ -109,16 +131,21 @@ export function SettingsView({
   const [assetMemo, setAssetMemo] = useState('');
   const [savingAsset, setSavingAsset] = useState(false);
   const [editingAssetId, setEditingAssetId] = useState<number | null>(null);
-  const [balanceUnlocked, setBalanceUnlocked] = useState(false);
+  const [balanceEditable, setBalanceEditable] = useState(false);
   const [editAssetForm, setEditAssetForm] = useState<UpdateAssetPayload>({});
   const [deletingAssets, setDeletingAssets] = useState(false);
   const [selectedAssetIds, setSelectedAssetIds] = useState<number[]>([]);
 
-  // Payment management state
-  const [addingPayment, setAddingPayment] = useState(false);
-  const [newPayment, setNewPayment] = useState('');
-  const [deletingPayments, setDeletingPayments] = useState(false);
-  const [selectedPayments, setSelectedPayments] = useState<string[]>([]);
+  // Card management state
+  const [addingCard, setAddingCard] = useState(false);
+  const [cardType, setCardType] = useState<CardType>('CREDIT');
+  const [cardName, setCardName] = useState('');
+  const [cardMemo, setCardMemo] = useState('');
+  const [savingCard, setSavingCard] = useState(false);
+  const [editingCardId, setEditingCardId] = useState<number | null>(null);
+  const [editCardForm, setEditCardForm] = useState<UpdateCardPayload>({});
+  const [deletingCards, setDeletingCards] = useState(false);
+  const [selectedCardIds, setSelectedCardIds] = useState<number[]>([]);
 
   // Category management state
   const [catTab, setCatTab] = useState<TransactionType>('EXPENSE');
@@ -130,12 +157,13 @@ export function SettingsView({
   function goBackToMenu() {
     setAddingAsset(false);
     setEditingAssetId(null);
-    setBalanceUnlocked(false);
+    setBalanceEditable(false);
     setDeletingAssets(false);
     setSelectedAssetIds([]);
-    setAddingPayment(false);
-    setDeletingPayments(false);
-    setSelectedPayments([]);
+    setAddingCard(false);
+    setEditingCardId(null);
+    setDeletingCards(false);
+    setSelectedCardIds([]);
     setAddingCategory(false);
     setDeletingCategories(false);
     setSelectedCategories([]);
@@ -155,10 +183,11 @@ export function SettingsView({
     );
   }
 
-  // ==================== 1. ASSET MANAGEMENT SUB-SCREEN ====================
+  // ==================== 1. ASSET MANAGEMENT ====================
   if (section === 'assets') {
     const assets = assetOverview?.assets ?? [];
-    const linkedPreview = previewLinkedPayment(assetType, assetName);
+    const linkedPreview = previewLinkedAssetPayment(assetType, assetName);
+    const deletableAssets = assets.filter((a) => !(a.type === 'CASH' && a.name === '현금'));
 
     async function handleCreateAsset(e: FormEvent) {
       e.preventDefault();
@@ -185,7 +214,7 @@ export function SettingsView({
 
     function startEditAsset(asset: Asset) {
       setEditingAssetId(asset.id);
-      setBalanceUnlocked(false);
+      setBalanceEditable(false);
       setEditAssetForm({
         type: asset.type,
         name: asset.name,
@@ -202,7 +231,7 @@ export function SettingsView({
         name: editAssetForm.name,
         memo: editAssetForm.memo,
       };
-      if (balanceUnlocked) {
+      if (balanceEditable) {
         payload.balance = editAssetForm.balance;
         payload.adjustmentReason = editAssetForm.adjustmentReason;
       }
@@ -210,7 +239,7 @@ export function SettingsView({
       setSavingAsset(false);
       if (updated) {
         setEditingAssetId(null);
-        setBalanceUnlocked(false);
+        setBalanceEditable(false);
       }
     }
 
@@ -218,7 +247,7 @@ export function SettingsView({
       if (selectedAssetIds.length === 0) return;
       if (
         !window.confirm(
-          `선택한 자산 ${selectedAssetIds.length}건을 삭제할까요?\n(기존 가계부 거래 내역과 결제수단은 그대로 유지됩니다.)`
+          `선택한 자산 ${selectedAssetIds.length}건을 삭제할까요?\n(결제수단 목록에서 제외되지만, 기존 거래 내역의 결제 기록은 그대로 유지됩니다.)`
         )
       ) {
         return;
@@ -244,7 +273,7 @@ export function SettingsView({
                     onClick={() => {
                       setAddingAsset((prev) => !prev);
                       setEditingAssetId(null);
-                      setBalanceUnlocked(false);
+                      setBalanceEditable(false);
                     }}
                   >
                     <Plus size={14} />
@@ -253,11 +282,11 @@ export function SettingsView({
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
-                    disabled={assets.length === 0}
+                    disabled={deletableAssets.length === 0}
                     onClick={() => {
                       setAddingAsset(false);
                       setEditingAssetId(null);
-                      setBalanceUnlocked(false);
+                      setBalanceEditable(false);
                       setDeletingAssets(true);
                       setSelectedAssetIds([]);
                     }}
@@ -312,7 +341,7 @@ export function SettingsView({
                     type="text"
                     required
                     maxLength={80}
-                    placeholder="예: 카카오뱅크, 카카오페이, 지갑 현금"
+                    placeholder="예: 카카오뱅크, 카카오페이"
                     value={assetName}
                     onChange={(e) => setAssetName(e.target.value)}
                   />
@@ -345,7 +374,7 @@ export function SettingsView({
                 <p className="linked-hint">
                   <CreditCard size={13} />
                   <span>
-                    등록 시 결제수단에 <strong>{linkedPreview}</strong> 자동 추가
+                    결제수단에 <strong>{linkedPreview}</strong> 자동 연동
                   </span>
                 </p>
               )}
@@ -368,13 +397,13 @@ export function SettingsView({
 
           {assets.length === 0 ? (
             <div className="empty-compact">
-              등록된 자산이 없습니다. 상단 <strong>추가</strong> 버튼을 눌러 예금, 적금, 현금, 페이
-              계좌 등을 등록해 보세요.
+              등록된 자산이 없습니다. 상단 <strong>추가</strong> 버튼을 눌러 등록해 보세요.
             </div>
           ) : (
             <ul className="manage-list">
               {assets.map((asset) => {
                 const isEditing = editingAssetId === asset.id;
+                const isDefaultCash = asset.type === 'CASH' && asset.name === '현금';
                 const checked = selectedAssetIds.includes(asset.id);
 
                 if (isEditing) {
@@ -385,6 +414,7 @@ export function SettingsView({
                           <span>유형</span>
                           <select
                             value={editAssetForm.type ?? asset.type}
+                            disabled={isDefaultCash}
                             onChange={(e) =>
                               setEditAssetForm({
                                 ...editAssetForm,
@@ -403,6 +433,7 @@ export function SettingsView({
                           <span>자산명</span>
                           <input
                             type="text"
+                            disabled={isDefaultCash}
                             value={editAssetForm.name ?? ''}
                             onChange={(e) =>
                               setEditAssetForm({ ...editAssetForm, name: e.target.value })
@@ -412,11 +443,11 @@ export function SettingsView({
 
                         <div className="field">
                           <span>잔액 (원)</span>
-                          <div className="balance-lock-row">
+                          <div className="input-with-inner-btn">
                             <input
                               type="number"
                               min={0}
-                              disabled={!balanceUnlocked}
+                              disabled={!balanceEditable}
                               value={editAssetForm.balance ?? 0}
                               onChange={(e) =>
                                 setEditAssetForm({
@@ -427,23 +458,23 @@ export function SettingsView({
                             />
                             <button
                               type="button"
-                              className={`mini-icon-btn ${balanceUnlocked ? 'confirm' : ''}`}
+                              className={`inner-edit-btn ${balanceEditable ? 'active' : ''}`}
                               onClick={() => {
-                                if (balanceUnlocked) {
-                                  setBalanceUnlocked(false);
+                                if (balanceEditable) {
+                                  setBalanceEditable(false);
                                   setEditAssetForm((prev) => ({
                                     ...prev,
                                     balance: asset.balance,
                                     adjustmentReason: '',
                                   }));
                                 } else {
-                                  setBalanceUnlocked(true);
+                                  setBalanceEditable(true);
                                 }
                               }}
-                              title={balanceUnlocked ? '잔액 수정 잠그기' : '잔액 수정 활성화'}
-                              aria-label={balanceUnlocked ? '잔액 수정 잠그기' : '잔액 수정 활성화'}
+                              title={balanceEditable ? '잔액 수정 취소' : '잔액 수정하기'}
+                              aria-label={balanceEditable ? '잔액 수정 취소' : '잔액 수정하기'}
                             >
-                              {balanceUnlocked ? <LockOpen size={14} /> : <Lock size={14} />}
+                              <Pencil size={13} />
                             </button>
                           </div>
                         </div>
@@ -460,7 +491,7 @@ export function SettingsView({
                         </label>
                       </div>
 
-                      {balanceUnlocked && (
+                      {balanceEditable && (
                         <label className="field top-gap">
                           <span>잔액 수정 사유 (선택 · 자산 상세에 기록됨)</span>
                           <input
@@ -484,7 +515,7 @@ export function SettingsView({
                           className="btn btn-secondary btn-sm"
                           onClick={() => {
                             setEditingAssetId(null);
-                            setBalanceUnlocked(false);
+                            setBalanceEditable(false);
                           }}
                         >
                           취소
@@ -505,7 +536,7 @@ export function SettingsView({
                 return (
                   <li key={asset.id} className="manage-list-item">
                     <div className="manage-item-left">
-                      {deletingAssets && (
+                      {deletingAssets && !isDefaultCash && (
                         <input
                           type="checkbox"
                           className="item-checkbox"
@@ -523,6 +554,7 @@ export function SettingsView({
                         <div className="entry-top">
                           <span className="cat-badge">{ASSET_TYPE_LABELS[asset.type]}</span>
                           <strong className="manage-item-name">{asset.name}</strong>
+                          {isDefaultCash && <span className="badge-pill">기본</span>}
                         </div>
                         {asset.memo && <p className="manage-item-memo">{asset.memo}</p>}
                       </div>
@@ -552,64 +584,77 @@ export function SettingsView({
     );
   }
 
-  // ==================== 2. PAYMENT METHODS SUB-SCREEN ====================
-  if (section === 'payments') {
-    function handleAddPaymentSubmit(e: FormEvent) {
+  // ==================== 2. CARD MANAGEMENT ====================
+  if (section === 'cards') {
+    const linkedPreview = previewLinkedCardPayment(cardType, cardName);
+
+    async function handleCreateCard(e: FormEvent) {
       e.preventDefault();
-      const trimmed = newPayment.trim();
+      const trimmed = cardName.trim();
       if (!trimmed) return;
-      onAddPaymentMethod(trimmed);
-      setNewPayment('');
-      setAddingPayment(false);
+      setSavingCard(true);
+      const created = await onCreateCard({
+        type: cardType,
+        name: trimmed,
+        memo: cardMemo.trim() || undefined,
+      });
+      setSavingCard(false);
+      if (created) {
+        setCardName('');
+        setCardMemo('');
+        setAddingCard(false);
+      }
     }
 
-    function confirmDeletePayments() {
-      if (selectedPayments.length === 0) return;
-      if (selectedPayments.length >= settings.paymentMethods.length) {
-        window.alert('최소 1개의 결제수단은 남겨두어야 합니다.');
+    function startEditCard(card: CardItem) {
+      setEditingCardId(card.id);
+      setEditCardForm({
+        type: card.type,
+        name: card.name,
+        memo: card.memo ?? '',
+      });
+    }
+
+    async function saveEditCard(id: number) {
+      setSavingCard(true);
+      const updated = await onUpdateCard(id, editCardForm);
+      setSavingCard(false);
+      if (updated) {
+        setEditingCardId(null);
+      }
+    }
+
+    async function confirmDeleteCards() {
+      if (selectedCardIds.length === 0) return;
+      if (
+        !window.confirm(
+          `선택한 카드 ${selectedCardIds.length}개를 삭제할까요?\n(결제수단 목록에서 제외되지만, 기존 거래 내역의 카드 이름은 그대로 유지됩니다.)`
+        )
+      ) {
         return;
       }
-      if (!window.confirm(`선택한 결제수단 ${selectedPayments.length}개를 삭제할까요?`)) return;
-      onRemovePaymentMethods(selectedPayments);
-      setSelectedPayments([]);
-      setDeletingPayments(false);
+      await onDeleteCards(selectedCardIds);
+      setSelectedCardIds([]);
+      setDeletingCards(false);
     }
 
     return (
       <div className="settings-stack">
-        <SubHeader title="결제수단 관리" />
-
-        <section className="card">
-          <div className="card-header">
-            <h2>기본 결제수단</h2>
-            <span className="hint-text">지출 입력 시 기본으로 선택됨</span>
-          </div>
-          <label className="field">
-            <select
-              value={settings.defaultPaymentMethod}
-              onChange={(e) =>
-                onSaveSettings({ ...settings, defaultPaymentMethod: e.target.value })
-              }
-            >
-              {settings.paymentMethods.map((method) => (
-                <option key={method} value={method}>
-                  {method}
-                </option>
-              ))}
-            </select>
-          </label>
-        </section>
+        <SubHeader title="카드 관리" />
 
         <section className="card">
           <div className="manage-toolbar">
-            <h3>결제수단 목록 ({settings.paymentMethods.length})</h3>
+            <h3>등록된 카드 ({cards.length})</h3>
             <div className="manage-toolbar-actions">
-              {!deletingPayments ? (
+              {!deletingCards ? (
                 <>
                   <button
                     type="button"
                     className="btn btn-primary btn-sm"
-                    onClick={() => setAddingPayment((prev) => !prev)}
+                    onClick={() => {
+                      setAddingCard((prev) => !prev);
+                      setEditingCardId(null);
+                    }}
                   >
                     <Plus size={14} />
                     <span>추가</span>
@@ -617,11 +662,12 @@ export function SettingsView({
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
-                    disabled={settings.paymentMethods.length <= 1}
+                    disabled={cards.length === 0}
                     onClick={() => {
-                      setAddingPayment(false);
-                      setDeletingPayments(true);
-                      setSelectedPayments([]);
+                      setAddingCard(false);
+                      setEditingCardId(null);
+                      setDeletingCards(true);
+                      setSelectedCardIds([]);
                     }}
                   >
                     <Trash2 size={14} />
@@ -633,17 +679,17 @@ export function SettingsView({
                   <button
                     type="button"
                     className="btn btn-danger btn-sm"
-                    disabled={selectedPayments.length === 0}
-                    onClick={confirmDeletePayments}
+                    disabled={selectedCardIds.length === 0}
+                    onClick={() => void confirmDeleteCards()}
                   >
-                    선택 삭제 ({selectedPayments.length})
+                    선택 삭제 ({selectedCardIds.length})
                   </button>
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
                     onClick={() => {
-                      setDeletingPayments(false);
-                      setSelectedPayments([]);
+                      setDeletingCards(false);
+                      setSelectedCardIds([]);
                     }}
                   >
                     완료
@@ -653,58 +699,269 @@ export function SettingsView({
             </div>
           </div>
 
-          {addingPayment && (
-            <form onSubmit={handleAddPaymentSubmit} className="add-panel">
-              <div className="setting-input-row">
-                <input
-                  type="text"
-                  autoFocus
-                  maxLength={25}
-                  placeholder="새 결제수단 (예: 현대카드, 네이버페이)"
-                  value={newPayment}
-                  onChange={(e) => setNewPayment(e.target.value)}
-                />
-                <button type="submit" className="btn btn-primary btn-sm" disabled={!newPayment.trim()}>
-                  저장
+          {addingCard && (
+            <form onSubmit={(e) => void handleCreateCard(e)} className="add-panel">
+              <div className="preset-row">
+                {CARD_TYPES.map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    className={`chip-btn ${cardType === t ? 'active' : ''}`}
+                    onClick={() => setCardType(t)}
+                  >
+                    {CARD_TYPE_LABELS[t]}
+                  </button>
+                ))}
+              </div>
+
+              <div className="draft-grid top-gap">
+                <label className="field">
+                  <span>카드명</span>
+                  <input
+                    type="text"
+                    required
+                    maxLength={80}
+                    placeholder="예: 현대카드, 카카오뱅크 체크"
+                    value={cardName}
+                    onChange={(e) => setCardName(e.target.value)}
+                  />
+                </label>
+                <label className="field">
+                  <span>메모 (선택)</span>
+                  <input
+                    type="text"
+                    maxLength={200}
+                    placeholder="예: 생활비 주력"
+                    value={cardMemo}
+                    onChange={(e) => setCardMemo(e.target.value)}
+                  />
+                </label>
+              </div>
+
+              {linkedPreview && (
+                <p className="linked-hint">
+                  <CreditCard size={13} />
+                  <span>
+                    결제수단에 <strong>{linkedPreview}</strong> 자동 연동
+                  </span>
+                </p>
+              )}
+
+              <div className="inline-edit-actions">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setAddingCard(false)}
+                >
+                  취소
+                </button>
+                <button type="submit" className="btn btn-primary btn-sm" disabled={savingCard}>
+                  <Check size={14} />
+                  <span>{savingCard ? '저장 중...' : '카드 등록'}</span>
                 </button>
               </div>
             </form>
           )}
 
-          <ul className="manage-list">
-            {settings.paymentMethods.map((method) => {
-              const isDefault = settings.defaultPaymentMethod === method;
-              const checked = selectedPayments.includes(method);
-              return (
-                <li key={method} className="manage-list-item">
-                  <div className="manage-item-left">
-                    {deletingPayments && (
-                      <input
-                        type="checkbox"
-                        className="item-checkbox"
-                        checked={checked}
-                        onChange={(e) => {
-                          if (e.target.checked) {
-                            setSelectedPayments((prev) => [...prev, method]);
-                          } else {
-                            setSelectedPayments((prev) => prev.filter((m) => m !== method));
+          {cards.length === 0 ? (
+            <div className="empty-compact">
+              등록된 카드가 없습니다. 상단 <strong>추가</strong> 버튼을 눌러 신용카드·체크카드를
+              등록해 보세요.
+            </div>
+          ) : (
+            <ul className="manage-list">
+              {cards.map((card) => {
+                const isEditing = editingCardId === card.id;
+                const checked = selectedCardIds.includes(card.id);
+
+                if (isEditing) {
+                  return (
+                    <li key={card.id} className="manage-list-item editing">
+                      <div className="draft-grid">
+                        <label className="field">
+                          <span>카드 유형</span>
+                          <select
+                            value={editCardForm.type ?? card.type}
+                            onChange={(e) =>
+                              setEditCardForm({
+                                ...editCardForm,
+                                type: e.target.value as CardType,
+                              })
+                            }
+                          >
+                            {CARD_TYPES.map((t) => (
+                              <option key={t} value={t}>
+                                {CARD_TYPE_LABELS[t]}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="field">
+                          <span>카드명</span>
+                          <input
+                            type="text"
+                            value={editCardForm.name ?? ''}
+                            onChange={(e) =>
+                              setEditCardForm({ ...editCardForm, name: e.target.value })
+                            }
+                          />
+                        </label>
+                      </div>
+                      <label className="field top-gap">
+                        <span>메모</span>
+                        <input
+                          type="text"
+                          value={editCardForm.memo ?? ''}
+                          onChange={(e) =>
+                            setEditCardForm({ ...editCardForm, memo: e.target.value })
                           }
-                        }}
-                      />
+                        />
+                      </label>
+                      <div className="inline-edit-actions">
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => setEditingCardId(null)}
+                        >
+                          취소
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          disabled={savingCard}
+                          onClick={() => void saveEditCard(card.id)}
+                        >
+                          <Check size={14} /> 저장
+                        </button>
+                      </div>
+                    </li>
+                  );
+                }
+
+                return (
+                  <li key={card.id} className="manage-list-item">
+                    <div className="manage-item-left">
+                      {deletingCards && (
+                        <input
+                          type="checkbox"
+                          className="item-checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setSelectedCardIds((prev) => [...prev, card.id]);
+                            } else {
+                              setSelectedCardIds((prev) => prev.filter((id) => id !== card.id));
+                            }
+                          }}
+                        />
+                      )}
+                      <div>
+                        <div className="entry-top">
+                          <span className={`cat-badge ${card.type === 'CREDIT' ? 'credit-tag' : ''}`}>
+                            {CARD_TYPE_LABELS[card.type]}
+                          </span>
+                          <strong className="manage-item-name">{card.name}</strong>
+                        </div>
+                        {card.memo && <p className="manage-item-memo">{card.memo}</p>}
+                      </div>
+                    </div>
+
+                    {!deletingCards && (
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        onClick={() => startEditCard(card)}
+                        aria-label="카드 수정"
+                        title="카드 수정"
+                      >
+                        <Pencil size={14} />
+                      </button>
                     )}
-                    <strong className="manage-item-name">{method}</strong>
-                  </div>
-                  {isDefault && <span className="badge-pill">기본</span>}
-                </li>
-              );
-            })}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      </div>
+    );
+  }
+
+  // ==================== 3. PAYMENT METHODS (AUTO-DERIVED) ====================
+  if (section === 'payments') {
+    const activeDefault = paymentMethods.includes(settings.defaultPaymentMethod)
+      ? settings.defaultPaymentMethod
+      : paymentMethods[0] ?? '현금';
+
+    return (
+      <div className="settings-stack">
+        <SubHeader title="결제수단 관리" />
+
+        <section className="card">
+          <div className="card-header">
+            <h2>기본 결제수단</h2>
+            <span className="hint-text">지출 입력 시 기본 선택</span>
+          </div>
+          <label className="field">
+            <select
+              value={activeDefault}
+              onChange={(e) =>
+                onSaveSettings({ ...settings, defaultPaymentMethod: e.target.value })
+              }
+            >
+              {paymentMethods.map((method) => (
+                <option key={method} value={method}>
+                  {method}
+                </option>
+              ))}
+            </select>
+          </label>
+        </section>
+
+        <section className="card">
+          <div className="card-header">
+            <h2>연동된 결제수단 ({paymentMethods.length})</h2>
+          </div>
+
+          <p className="derived-hint">
+            결제수단은 <strong>현금</strong>과 등록된 <strong>자산(예금·페이 계좌)</strong> 및{' '}
+            <strong>카드(신용·체크)</strong>에 따라 자동으로 구성됩니다. 추가·삭제는 아래 메뉴에서
+            관리해 주세요.
+          </p>
+
+          <div className="shortcut-pair">
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => onChangeSection('assets')}
+            >
+              <Landmark size={14} />
+              <span>자산 관리로 이동</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => onChangeSection('cards')}
+            >
+              <CreditCard size={14} />
+              <span>카드 관리로 이동</span>
+            </button>
+          </div>
+
+          <ul className="manage-list top-gap">
+            {paymentMethods.map((method) => (
+              <li key={method} className="manage-list-item">
+                <strong className="manage-item-name">{method}</strong>
+                {method === activeDefault && <span className="badge-pill">기본</span>}
+              </li>
+            ))}
           </ul>
         </section>
       </div>
     );
   }
 
-  // ==================== 3. CATEGORIES SUB-SCREEN ====================
+  // ==================== 4. CATEGORIES MANAGEMENT ====================
   if (section === 'categories') {
     const activeCategories =
       catTab === 'EXPENSE' ? settings.expenseCategories : settings.incomeCategories;
@@ -868,7 +1125,78 @@ export function SettingsView({
     );
   }
 
-  // ==================== 4. INPUT HISTORY SUB-SCREEN ====================
+  // ==================== 5. STATS DISPLAY SETTINGS ====================
+  if (section === 'stats-settings') {
+    return (
+      <div className="settings-stack">
+        <SubHeader title="통계 설정" />
+
+        <section className="card">
+          <div className="card-header">
+            <h2>기본 통계 기간</h2>
+            <span className="hint-text">앱 시작 시 처음 보이는 기간</span>
+          </div>
+          <div className="segmented-control four-col">
+            {PERIOD_ORDER.map((p) => (
+              <button
+                key={p}
+                type="button"
+                className={`seg-btn ${settings.defaultStatsPeriod === p ? 'active' : ''}`}
+                onClick={() => onSaveSettings({ ...settings, defaultStatsPeriod: p })}
+              >
+                {PERIOD_LABELS[p]}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section className="card">
+          <div className="setting-row">
+            <div className="setting-row-info">
+              <strong>수입 - 지출 잔액 표시</strong>
+              <span>끄면 통계 요약 카드에 지출과 수입만 표시됩니다</span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={settings.showNetBalance}
+              className={`toggle-switch ${settings.showNetBalance ? 'on' : ''}`}
+              onClick={() =>
+                onSaveSettings({ ...settings, showNetBalance: !settings.showNetBalance })
+              }
+            >
+              <span className="toggle-knob" />
+            </button>
+          </div>
+
+          <div className="setting-divider" />
+
+          <div className="setting-row">
+            <div className="setting-row-info">
+              <strong>목표 예산 · 남은 예산 표시</strong>
+              <span>통계 요약 카드 아래에 기간별 예산 진행률을 표시합니다</span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={settings.showBudgetInStats}
+              className={`toggle-switch ${settings.showBudgetInStats ? 'on' : ''}`}
+              onClick={() =>
+                onSaveSettings({
+                  ...settings,
+                  showBudgetInStats: !settings.showBudgetInStats,
+                })
+              }
+            >
+              <span className="toggle-knob" />
+            </button>
+          </div>
+        </section>
+      </div>
+    );
+  }
+
+  // ==================== 6. INPUT HISTORY ====================
   if (section === 'history') {
     return (
       <div className="settings-stack">
@@ -941,11 +1269,15 @@ export function SettingsView({
   }
 
   // ==================== 0. MORE MAIN MENU ====================
+  const activeDefaultPayment = paymentMethods.includes(settings.defaultPaymentMethod)
+    ? settings.defaultPaymentMethod
+    : paymentMethods[0] ?? '현금';
+
   return (
     <div className="settings-stack">
       <header className="section-title-block">
         <h2>더보기</h2>
-        <p>자산·결제수단·카테고리 관리와 화면 옵션을 설정합니다.</p>
+        <p>자산·카드·결제수단·통계 화면 옵션을 관리합니다.</p>
       </header>
 
       <section className="card menu-card">
@@ -974,19 +1306,41 @@ export function SettingsView({
         <button
           type="button"
           className="menu-row"
+          onClick={() => onChangeSection('cards')}
+        >
+          <div className="menu-row-left">
+            <span className="menu-icon green">
+              <CreditCard size={18} />
+            </span>
+            <div className="menu-text">
+              <strong>카드 관리</strong>
+              <span>신용카드 · 체크카드 등록 및 관리</span>
+            </div>
+          </div>
+          <div className="menu-row-right">
+            <span className="menu-value">{cards.length}개</span>
+            <ChevronRight size={17} />
+          </div>
+        </button>
+
+        <div className="menu-divider" />
+
+        <button
+          type="button"
+          className="menu-row"
           onClick={() => onChangeSection('payments')}
         >
           <div className="menu-row-left">
             <span className="menu-icon slate">
-              <CreditCard size={18} />
+              <WalletCards size={18} />
             </span>
             <div className="menu-text">
               <strong>결제수단 관리</strong>
-              <span>기본 결제수단 지정 · 추가 · 삭제</span>
+              <span>기본 결제수단 선택 및 연동 목록 확인</span>
             </div>
           </div>
           <div className="menu-row-right">
-            <span className="menu-value">{settings.defaultPaymentMethod}</span>
+            <span className="menu-value">{activeDefaultPayment}</span>
             <ChevronRight size={17} />
           </div>
         </button>
@@ -1020,6 +1374,28 @@ export function SettingsView({
         <button
           type="button"
           className="menu-row"
+          onClick={() => onChangeSection('stats-settings')}
+        >
+          <div className="menu-row-left">
+            <span className="menu-icon blue">
+              <SlidersHorizontal size={18} />
+            </span>
+            <div className="menu-text">
+              <strong>통계 설정</strong>
+              <span>기본 기간 · 잔액 표시 · 예산 현황 표시</span>
+            </div>
+          </div>
+          <div className="menu-row-right">
+            <span className="menu-value">{PERIOD_LABELS[settings.defaultStatsPeriod]}</span>
+            <ChevronRight size={17} />
+          </div>
+        </button>
+
+        <div className="menu-divider" />
+
+        <button
+          type="button"
+          className="menu-row"
           onClick={() => onChangeSection('history')}
         >
           <div className="menu-row-left">
@@ -1041,26 +1417,6 @@ export function SettingsView({
       <section className="card">
         <div className="setting-row">
           <div className="setting-row-info">
-            <strong>통계 화면 순수지(잔액) 표시</strong>
-            <span>끄면 통계 카드에 지출·수입만 깔끔하게 표시됩니다</span>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={settings.showNetBalance}
-            className={`toggle-switch ${settings.showNetBalance ? 'on' : ''}`}
-            onClick={() =>
-              onSaveSettings({ ...settings, showNetBalance: !settings.showNetBalance })
-            }
-          >
-            <span className="toggle-knob" />
-          </button>
-        </div>
-
-        <div className="setting-divider" />
-
-        <div className="setting-row">
-          <div className="setting-row-info">
             <div className="card-title-row">
               {settings.darkMode ? <Moon size={17} /> : <Sun size={17} />}
               <strong>다크 모드</strong>
@@ -1075,28 +1431,6 @@ export function SettingsView({
             onClick={() => onSaveSettings({ ...settings, darkMode: !settings.darkMode })}
           >
             <span className="toggle-knob" />
-          </button>
-        </div>
-
-        <div className="setting-divider" />
-
-        <div className="setting-row">
-          <div className="setting-row-info">
-            <strong>임시 저장된 입력 내용</strong>
-            <span>
-              {hasDraft
-                ? '팝업에 작성 중인 입력 초안이 저장되어 있습니다'
-                : '임시 저장된 입력 내용이 없습니다'}
-            </span>
-          </div>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm"
-            disabled={!hasDraft}
-            onClick={onClearDraft}
-          >
-            <Trash2 size={14} />
-            <span>비우기</span>
           </button>
         </div>
       </section>
@@ -1148,7 +1482,7 @@ export function SettingsView({
         <div className="setting-row">
           <div className="setting-row-info">
             <strong>AI-ledger</strong>
-            <span>v0.8.0 · LLM 대화형 가계부</span>
+            <span>v0.9.0 · LLM 대화형 가계부</span>
           </div>
           <a
             href="https://github.com/wooseok94/AI-ledger"

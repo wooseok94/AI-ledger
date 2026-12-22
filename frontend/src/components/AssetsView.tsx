@@ -24,14 +24,15 @@ interface AssetsViewProps {
   onOpenAssetManage: () => void;
 }
 
-type AssetTab = 'ALL' | 'DEPOSIT' | 'SAVINGS' | 'SELECTED';
+type AssetTab = 'ALL' | 'DEPOSIT' | 'SAVINGS' | 'CASH' | 'PRIMARY';
 type TimelineFilter = 'ALL' | 'TRANSACTIONS' | 'ADJUSTMENTS';
 
 const ASSET_TABS: { value: AssetTab; label: string }[] = [
   { value: 'ALL', label: '총' },
   { value: 'DEPOSIT', label: '예금' },
   { value: 'SAVINGS', label: '적금' },
-  { value: 'SELECTED', label: '선택한 자산' },
+  { value: 'CASH', label: '현금' },
+  { value: 'PRIMARY', label: '주요' },
 ];
 
 const ASSET_TYPES: AssetType[] = ['DEPOSIT', 'SAVINGS', 'CASH', 'PAY', 'OTHER'];
@@ -56,7 +57,7 @@ export function AssetsView({
   onOpenAssetManage,
 }: AssetsViewProps) {
   const [activeTab, setActiveTab] = useState<AssetTab>('ALL');
-  const [selectingOpen, setSelectingOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [draftSelectedIds, setDraftSelectedIds] = useState<number[]>([]);
   const [savingSelection, setSavingSelection] = useState(false);
 
@@ -86,16 +87,31 @@ export function AssetsView({
     }
   }, [selectedAssetId, loadTimeline]);
 
+  useEffect(() => {
+    if (!pickerOpen) return;
+    function handleEsc(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        setPickerOpen(false);
+      }
+    }
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      document.body.style.overflow = '';
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, [pickerOpen]);
+
   function openSelectionPicker() {
     setDraftSelectedIds(assets.filter((a) => a.includedInTotal).map((a) => a.id));
-    setSelectingOpen(true);
+    setPickerOpen(true);
   }
 
   async function handleConfirmSelection() {
     setSavingSelection(true);
     try {
       await onSaveSelectedAssets(draftSelectedIds);
-      setSelectingOpen(false);
+      setPickerOpen(false);
     } finally {
       setSavingSelection(false);
     }
@@ -269,7 +285,7 @@ export function AssetsView({
     );
   }
 
-  // ==================== ASSET OVERVIEW (4 TABS) ====================
+  // ==================== ASSET OVERVIEW (5 TABS) ====================
   const visibleAssets =
     activeTab === 'ALL'
       ? assets
@@ -277,7 +293,9 @@ export function AssetsView({
         ? assets.filter((a) => a.type === 'DEPOSIT')
         : activeTab === 'SAVINGS'
           ? assets.filter((a) => a.type === 'SAVINGS')
-          : assets.filter((a) => a.includedInTotal);
+          : activeTab === 'CASH'
+            ? assets.filter((a) => a.type === 'CASH')
+            : assets.filter((a) => a.includedInTotal);
 
   const visibleTotal = visibleAssets.reduce((sum, a) => sum + a.balance, 0);
 
@@ -288,10 +306,12 @@ export function AssetsView({
         ? `예금 합계 (${visibleAssets.length}개)`
         : activeTab === 'SAVINGS'
           ? `적금 합계 (${visibleAssets.length}개)`
-          : `선택한 자산 (${visibleAssets.length}/${assets.length}개)`;
+          : activeTab === 'CASH'
+            ? `현금 합계 (${visibleAssets.length}개)`
+            : `주요 자산 (${visibleAssets.length}/${assets.length}개)`;
 
   const byType =
-    activeTab === 'ALL' || activeTab === 'SELECTED'
+    activeTab === 'ALL' || activeTab === 'PRIMARY'
       ? ASSET_TYPES.map((type) => ({
           type,
           label: ASSET_TYPE_LABELS[type],
@@ -302,7 +322,7 @@ export function AssetsView({
   return (
     <div className="settings-stack">
       <section className="card period-card" aria-label="자산 보기 선택">
-        <div className="segmented-control four-col" role="tablist">
+        <div className="segmented-control five-col" role="tablist">
           {ASSET_TABS.map((tab) => (
             <button
               key={tab.value}
@@ -310,10 +330,7 @@ export function AssetsView({
               role="tab"
               aria-selected={activeTab === tab.value}
               className={`seg-btn ${activeTab === tab.value ? 'active' : ''}`}
-              onClick={() => {
-                setActiveTab(tab.value);
-                setSelectingOpen(false);
-              }}
+              onClick={() => setActiveTab(tab.value)}
             >
               {tab.label}
             </button>
@@ -324,7 +341,7 @@ export function AssetsView({
       <section className="asset-hero" aria-label={heroLabel}>
         <div className="asset-hero-header">
           <span className="asset-hero-label">{heroLabel}</span>
-          {activeTab === 'SELECTED' && assets.length > 0 && (
+          {activeTab === 'PRIMARY' && (
             <button
               type="button"
               className="hero-select-btn"
@@ -350,65 +367,6 @@ export function AssetsView({
         )}
       </section>
 
-      {/* Dedicated Selected Assets Picker Panel */}
-      {activeTab === 'SELECTED' && selectingOpen && (
-        <section className="card">
-          <div className="card-header">
-            <h2>포함할 자산 선택</h2>
-            <span className="hint-text">{draftSelectedIds.length}개 선택됨</span>
-          </div>
-
-          <ul className="manage-list">
-            {assets.map((asset) => {
-              const checked = draftSelectedIds.includes(asset.id);
-              return (
-                <li key={asset.id} className="manage-list-item">
-                  <label className="select-check-row">
-                    <input
-                      type="checkbox"
-                      className="asset-include-checkbox"
-                      checked={checked}
-                      onChange={(e) => {
-                        if (e.target.checked) {
-                          setDraftSelectedIds((prev) => [...prev, asset.id]);
-                        } else {
-                          setDraftSelectedIds((prev) => prev.filter((id) => id !== asset.id));
-                        }
-                      }}
-                    />
-                    <div className="entry-top">
-                      <span className="cat-badge">{ASSET_TYPE_LABELS[asset.type]}</span>
-                      <strong className="manage-item-name">{asset.name}</strong>
-                    </div>
-                  </label>
-                  <strong className="asset-balance-text">{formatWon(asset.balance)}</strong>
-                </li>
-              );
-            })}
-          </ul>
-
-          <div className="inline-edit-actions">
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              disabled={savingSelection}
-              onClick={() => setSelectingOpen(false)}
-            >
-              취소
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              disabled={savingSelection}
-              onClick={() => void handleConfirmSelection()}
-            >
-              <Check size={14} />
-              <span>{savingSelection ? '저장 중...' : '선택 저장'}</span>
-            </button>
-          </div>
-        </section>
-      )}
-
       <section className="card">
         <div className="card-header">
           <h2>자산 목록</h2>
@@ -425,8 +383,8 @@ export function AssetsView({
                 </button>
                 에서 자산을 등록해 보세요.
               </>
-            ) : activeTab === 'SELECTED' ? (
-              '선택된 자산이 없습니다. 상단의 "자산 선택" 버튼을 눌러 포함할 자산을 골라 보세요.'
+            ) : activeTab === 'PRIMARY' ? (
+              '선택된 주요 자산이 없습니다. 상단의 "자산 선택" 버튼을 눌러 골라 보세요.'
             ) : (
               '해당 유형에 등록된 자산이 없습니다.'
             )}
@@ -461,6 +419,88 @@ export function AssetsView({
           </ul>
         )}
       </section>
+
+      {/* Bottom Sheet Popup for Primary Asset Selection */}
+      <div
+        className={`sheet-overlay ${pickerOpen ? 'open' : ''}`}
+        aria-hidden={!pickerOpen}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) {
+            setPickerOpen(false);
+          }
+        }}
+      >
+        <div
+          className={`bottom-sheet ${pickerOpen ? 'open' : ''}`}
+          role="dialog"
+          aria-modal="true"
+          aria-label="주요 자산 선택"
+        >
+          <div className="sheet-handle-area" onClick={() => setPickerOpen(false)}>
+            <span className="sheet-handle" />
+          </div>
+
+          <div className="sheet-body">
+            <div className="card-header">
+              <h2>주요 자산 선택</h2>
+              <span className="hint-text">{draftSelectedIds.length}개 선택됨</span>
+            </div>
+
+            {assets.length === 0 ? (
+              <div className="empty-compact">등록된 자산이 없습니다.</div>
+            ) : (
+              <ul className="manage-list">
+                {assets.map((asset) => {
+                  const checked = draftSelectedIds.includes(asset.id);
+                  return (
+                    <li key={asset.id} className="manage-list-item">
+                      <label className="select-check-row">
+                        <input
+                          type="checkbox"
+                          className="asset-include-checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setDraftSelectedIds((prev) => [...prev, asset.id]);
+                            } else {
+                              setDraftSelectedIds((prev) => prev.filter((id) => id !== asset.id));
+                            }
+                          }}
+                        />
+                        <div className="entry-top">
+                          <span className="cat-badge">{ASSET_TYPE_LABELS[asset.type]}</span>
+                          <strong className="manage-item-name">{asset.name}</strong>
+                        </div>
+                      </label>
+                      <strong className="asset-balance-text">{formatWon(asset.balance)}</strong>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+
+            <div className="inline-edit-actions top-gap">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={savingSelection}
+                onClick={() => setPickerOpen(false)}
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={savingSelection}
+                onClick={() => void handleConfirmSelection()}
+              >
+                <Check size={15} />
+                <span>{savingSelection ? '저장 중...' : '선택 저장'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

@@ -1,8 +1,17 @@
 export type TransactionType = 'EXPENSE' | 'INCOME';
 export type StatsPeriod = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY';
 export type ActiveTab = 'stats' | 'assets' | 'budget' | 'more';
-export type MoreSection = 'menu' | 'assets' | 'payments' | 'categories' | 'history';
+export type MoreSection =
+  | 'menu'
+  | 'assets'
+  | 'cards'
+  | 'payments'
+  | 'categories'
+  | 'stats-settings'
+  | 'history';
+
 export type AssetType = 'DEPOSIT' | 'SAVINGS' | 'CASH' | 'PAY' | 'OTHER';
+export type CardType = 'CREDIT' | 'CHECK';
 
 export interface Asset {
   id: number;
@@ -59,12 +68,39 @@ export interface UpdateAssetPayload {
   adjustmentReason?: string;
 }
 
+export interface CardItem {
+  id: number;
+  type: CardType;
+  name: string;
+  linkedPaymentMethod: string;
+  memo: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateCardPayload {
+  type: CardType;
+  name: string;
+  memo?: string;
+}
+
+export interface UpdateCardPayload {
+  type?: CardType;
+  name?: string;
+  memo?: string;
+}
+
 export const ASSET_TYPE_LABELS: Record<AssetType, string> = {
   DEPOSIT: '예금',
   SAVINGS: '적금',
   CASH: '현금',
   PAY: '페이 계좌',
   OTHER: '기타',
+};
+
+export const CARD_TYPE_LABELS: Record<CardType, string> = {
+  CREDIT: '신용카드',
+  CHECK: '체크카드',
 };
 
 export interface ParsedLedgerEntry {
@@ -84,6 +120,7 @@ export interface ParseLedgerResponse {
 
 export interface LedgerEntry extends ParsedLedgerEntry {
   id: number;
+  assetId: number | null;
   rawInput: string | null;
   createdAt: string;
   updatedAt: string;
@@ -109,6 +146,8 @@ export interface LedgerSummary {
   month: number | null;
   totalIncome: number;
   totalExpense: number;
+  regularExpense: number;
+  creditCardExpense: number;
   netAmount: number;
   entryCount: number;
   expenseByCategory: CategoryBreakdown[];
@@ -137,13 +176,16 @@ export interface UpdateLedgerEntryPayload {
   memo?: string;
 }
 
+export type PeriodBudgets = Record<StatsPeriod, number>;
+
 export interface AppSettings {
-  monthlyBudget: number;
+  budgets: PeriodBudgets;
   defaultPaymentMethod: string;
-  paymentMethods: string[];
   expenseCategories: string[];
   incomeCategories: string[];
+  defaultStatsPeriod: StatsPeriod;
   showNetBalance: boolean;
+  showBudgetInStats: boolean;
   darkMode: boolean;
 }
 
@@ -183,5 +225,3 @@ export const DEFAULT_INCOME_CATEGORIES = [
   '환급/이자',
   '기타수입',
 ];
-
-export const DEFAULT_PAYMENT_METHODS = ['카드', '현금', '계좌이체'];
