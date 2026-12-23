@@ -68,6 +68,8 @@ export interface UpdateAssetPayload {
   adjustmentReason?: string;
 }
 
+export type ExpenseSplitStyle = 'integrated' | 'separate-card' | 'donut' | 'bold-bar';
+
 export interface CardItem {
   id: number;
   type: CardType;
@@ -75,6 +77,11 @@ export interface CardItem {
   linkedPaymentMethod: string;
   linkedAssetId: number | null;
   linkedAssetName: string | null;
+  paymentDay: number | null;
+  billingStartMonthOffset: number | null;
+  billingStartDay: number | null;
+  billingEndMonthOffset: number | null;
+  billingEndDay: number | null;
   memo: string | null;
   createdAt: string;
   updatedAt: string;
@@ -83,16 +90,47 @@ export interface CardItem {
 export interface CreateCardPayload {
   type: CardType;
   name: string;
-  linkedAssetId?: number | null;
+  linkedAssetId: number;
+  paymentDay?: number | null;
+  billingStartMonthOffset?: number | null;
+  billingStartDay?: number | null;
+  billingEndMonthOffset?: number | null;
+  billingEndDay?: number | null;
   memo?: string;
 }
 
 export interface UpdateCardPayload {
   type?: CardType;
   name?: string;
-  linkedAssetId?: number | null;
-  clearLinkedAsset?: boolean;
+  linkedAssetId?: number;
+  paymentDay?: number | null;
+  billingStartMonthOffset?: number | null;
+  billingStartDay?: number | null;
+  billingEndMonthOffset?: number | null;
+  billingEndDay?: number | null;
   memo?: string;
+}
+
+export interface CreditCardBill {
+  cardId: number;
+  cardName: string;
+  linkedAssetId: number | null;
+  linkedAssetName: string | null;
+  billingMonth: string;
+  usageStartDate: string;
+  usageEndDate: string;
+  nominalPaymentDate: string;
+  adjustedPaymentDate: string;
+  shiftedToBusinessDay: boolean;
+  billedAmount: number;
+  paid: boolean;
+  paidAmount: number | null;
+  paidAt: string | null;
+}
+
+export interface PayCreditCardBillPayload {
+  billingMonth: string;
+  paidAmount: number;
 }
 
 export interface BudgetRecord {
@@ -223,6 +261,7 @@ export interface AppSettings {
   defaultStatsPeriod: StatsPeriod;
   showNetBalance: boolean;
   showBudgetInStats: boolean;
+  expenseSplitStyle: ExpenseSplitStyle;
   darkMode: boolean;
 }
 

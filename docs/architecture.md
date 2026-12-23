@@ -1,4 +1,4 @@
-# AI-ledger 아키텍처 & 기능 명세 (`v0.11.0`)
+# AI-ledger 아키텍처 & 기능 명세 (`v0.12.0`)
 
 ## 1. 시스템 개요
 
@@ -16,18 +16,19 @@
 
 ---
 
-## 2. 핵심 사용자 플로우 (`v0.11.0` 구현 기준)
+## 2. 핵심 사용자 플로우 (`v0.12.0` 구현 기준)
 
 ### 2-1. 하단 5버튼 네비게이션 (`가계부` · `자산` · `+` · `예산` · `더보기`)
 - **`가계부` 탭**:
   - 기간 선택 4개 탭: **`일별` | `주별` | `월별` | `년별`** (앱 시작 기본 기간은 `더보기 → 가계부 설정`에서 지정)
   - 간소화된 요약 카드(`총 N건` 배지 제거, 잔액 표시·예산 현황 표시는 `가계부 설정`에서 ON/OFF)
-  - 신용카드 지출이 발생한 기간에는 지출 영역 아래로 연결된 **`└ 지출 구성`** 박스에 **`일반`(민트) vs `신용`(앰버) 2색 지출 비율 바** 표시
+  - 신용카드 지출이 발생한 기간에는 **`현금·직불`(민트) vs `신용`(앰버)** 지출 구성을 표시하며, `더보기 → 가계부 설정`에서 4가지 스타일(`지출 내부 통합` / `하단 별도 카드` / `도넛 차트형` / `굵은 비율 바`) 중 자유롭게 선택 가능
   - 카테고리별 지출 막대 터치 시 해당 카테고리 필터 적용과 함께 아래 거래 내역으로 부드럽게 자동 스크롤
 - **`자산` 탭 (조회 & 상세 전용)**:
   - 상단 5개 보기 탭: **`총` | `예금` | `적금` | `현금` | `주요`** (`현금` 기본 자산 자동 포함)
   - `주요` 탭의 `자산 선택` 버튼 클릭 시 **바텀 시트 팝업**이 열려 체크박스로 주요 자산을 선택·저장(DB `included_in_total` 영구 저장)
-  - 자산 터치 시 **상세 화면**으로 이동해 연동된 수입·지출 내역 및 `처음 금액 입력`·수동 **잔액 수정 기록**(`전체 | 수입·지출 | 잔액 수정`) 조회
+  - 자산 터치 시 **상세 화면**으로 이동해 연동된 수입·지출 내역 및 `처음 금액 입력`·카드대금 납부·수동 **잔액 수정 기록**(`전체 | 수입·지출 | 잔액 수정`) 조회
+  - 목록 하단에 **`신용카드 결제 예정`** 섹션을 배치해 카드별 청구 이용기간 집계 금액, **영업일 기준 실제 결제일**, 할인·혜택을 반영한 **실제 납부 금액 수정란**, **`납부`** 버튼 제공
 - **`예산` 탭 (`주별` | `월별` + 달력 + 카테고리별 예산 + 자동 이월)**:
   - **`주별`**: 월간 달력(월~일 행 선택 + 일별 분배 금액을 각 날짜 칸에 표시), **`월별`**: 12개월 선택 그리드
   - 목표 예산 카드에 금액과 **`수정`** 버튼만 표시하고, 단일 바텀시트 팝업에서 목표 금액·하위 기간 분배·반올림 단위(`원/10원/100원/1,000원`)·월별↔주별 비율 연동을 한 번에 저장
@@ -46,10 +47,10 @@
 
 ### 2-3. `더보기` 메뉴 및 전용 관리 화면
 - **`자산 관리`**: **바텀시트 팝업**으로 새 자산 등록, 인라인 수정·선택 삭제(기본 `현금` 삭제 보호). 수정 시 **잔액 입력란은 기본 `disabled`**이며 **입력칸 안쪽 오른쪽 연필 아이콘(✏️)** 클릭 시 활성화 + 아래 **`잔액 수정 사유`** 입력란 표시
-- **`카드 관리`**: **바텀시트 팝업**으로 신용카드(`CREDIT`)·체크카드(`CHECK`) 등록(연결 계좌 선택 포함), 수정·선택 삭제
+- **`카드 관리`**: **바텀시트 팝업**으로 신용카드(`CREDIT`)·체크카드(`CHECK`) 등록·수정·선택 삭제 (**결제 계좌 필수**, 신용카드는 **결제일 + 청구 이용기간** 등록)
 - **`결제수단 관리`**: 상단 **`자산관리`**·**`카드관리`** 바로가기 + 자동 연동 안내, 하단 **단일 목록에서 항목 탭으로 기본 결제수단 선택**
 - **`카테고리 관리`**: 지출/수입 탭 분리 + `추가` / `삭제`(선택 삭제 모드)
-- **`가계부 설정`**: 기본 조회 기간(`일/주/월/년`), `수입 - 지출 잔액 표시`, `목표 예산 · 남은 예산 표시` 설정
+- **`가계부 설정`**: 기본 조회 기간(`일/주/월/년`), `수입 - 지출 잔액 표시`, `목표 예산 · 남은 예산 표시`, **`지출 구성 표시 스타일` (4종)** 선택
 - **`입력 기록`**: 대화형 입력 원문 이력 조회 및 `다시 입력`
 - **화면 & 시스템**: 다크 모드, 서버 & AI 사용량 상태 *(임시 저장 비우기 메뉴는 제거, 바텀 시트 임시저장 기능은 유지)*
 
@@ -74,15 +75,9 @@
 - `assets`: `id`, `type(DEPOSIT|SAVINGS|CASH|PAY|OTHER)`, `name`, `balance`, `included_in_total`, `memo`, `created_at`, `updated_at`
 - `asset_balance_histories`: `id`, `asset_id`, `previous_balance`, `new_balance`, `diff_amount`, `reason`, `created_at`
 
-### `cards` (등록된 카드)
-| 컬럼 | 타입 | 설명 |
-| :--- | :--- | :--- |
-| `id` | `BIGINT (PK)` | 카드 고유 ID |
-| `type` | `VARCHAR(16)` | `CREDIT`(신용카드) \| `CHECK`(체크카드) |
-| `name` | `VARCHAR(80)` | 카드명 (예: `현대카드`, `카카오뱅크 체크`) |
-| `linked_asset_id` | `BIGINT (NULLABLE)` | 연결된 결제 계좌 자산 ID *(자산 삭제 시 `NULL` 안전 해제)* |
-| `memo` | `VARCHAR(200)` | 선택 메모 |
-| `created_at` / `updated_at` | `TIMESTAMP WITH TIME ZONE` | 생성/수정 시각 |
+### `cards` & `credit_card_payments` (등록된 카드 및 대금 납부 이력)
+- `cards`: `id`, `type(CREDIT|CHECK)`, `name`, `linked_asset_id`(등록 필수), `payment_day(1~31)`, `billing_start_month_offset`, `billing_start_day`, `billing_end_month_offset`, `billing_end_day`, `memo`, `created_at`, `updated_at`
+- `credit_card_payments`: `id`, `card_id`, `billing_month(YYYY-MM)`, `billed_amount`, `paid_amount`, `linked_asset_id`, `payment_date`, `paid_at` (`(card_id, billing_month)` 유니크)
 
 ### `budgets`, `category_budgets`, `budget_rollover_logs` (예산 및 월 자동 이월)
 - `budgets`: `id`, `period(DAILY|WEEKLY|MONTHLY|YEARLY)`, `period_key`, `amount`, `created_at`, `updated_at` (`(period, period_key)` 유니크)
@@ -91,18 +86,19 @@
 
 ---
 
-## 4. REST API 명세 (`v0.11.0`)
+## 4. REST API 명세 (`v0.12.0`)
 
 | Method | Path | 설명 |
 | :--- | :--- | :--- |
 | `GET` | `/api/health` | 서버 상태, Gemini 모델명, 일일 사용량/남은 가능량/누적 토큰 조회 |
 | `POST` | `/api/ledger/parse` | 자연어 문장 + 커스텀 카테고리/결제수단 컨텍스트 → 거래 항목 후보 JSON 파싱 |
-| `POST` | `/api/ledger/entries` | 거래 항목 단건/다건 저장 *(연동 결제수단·자산명 매칭 시 `assetId` 자동 연결)* |
+| `POST` | `/api/ledger/entries` | 거래 항목 단건/다건 저장 *(체크카드·계좌·페이·현금·수입 자동 잔액 반영, 신용카드는 제외)* |
 | `GET` | `/api/ledger/entries?period=DAILY\|WEEKLY\|MONTHLY\|YEARLY` | 기간별 거래 내역 조회 |
-| `PATCH` / `DELETE` | `/api/ledger/entries/{id}` | 거래 내역 수정 / 삭제 |
+| `PATCH` / `DELETE` | `/api/ledger/entries/{id}` | 거래 내역 수정 / 삭제 *(연동 자산 잔액 자동 원복·재반영)* |
 | `GET` | `/api/ledger/summary?period=DAILY\|WEEKLY\|MONTHLY\|YEARLY` | 기간별 수입·지출(`regularExpense`, `creditCardExpense` 분리), 카테고리 집계, 연간 월별 추이 |
 | `GET` / `POST` / `PATCH` / `DELETE` | `/api/assets`, `/api/assets/{id}` | 보유 자산 CRUD *(초기 0원 초과 등록 시 `처음 금액 입력`, 잔액 변경 시 `asset_balance_histories` 자동 저장)* |
-| `GET` | `/api/assets/{id}/timeline` | 특정 자산의 연동 수입·지출 내역 및 초기/수동 잔액 수정 이력 조회 |
-| `GET` / `POST` / `PATCH` / `DELETE` | `/api/cards`, `/api/cards/{id}` | 신용카드·체크카드 CRUD *(연결 계좌 `linkedAssetId` 지원)* |
+| `GET` | `/api/assets/{id}/timeline` | 특정 자산의 연동 수입·지출 내역 및 초기/카드납부/수동 잔액 수정 이력 조회 |
+| `GET` / `POST` / `PATCH` / `DELETE` | `/api/cards`, `/api/cards/{id}` | 신용카드·체크카드 CRUD *(결제 계좌 필수, 신용카드 결제일·청구 이용기간 포함)* |
+| `GET` / `POST` | `/api/cards/bills`, `/api/cards/{id}/pay` | 영업일 기준 신용카드 청구 내역 조회 및 할인·조정 반영 대금 납부 처리 |
 | `GET` / `PUT` | `/api/budgets`, `/api/budgets/batch` | 기간별 목표 예산 조회(당월 1회 자동 이월 포함), 단건 업서트/해제, 일괄 업서트 |
 | `GET` / `PUT` | `/api/budgets/categories`, `/api/budgets/categories/batch` | 월별·주별 카테고리별 예산 조회 및 일괄 업서트/해제 |

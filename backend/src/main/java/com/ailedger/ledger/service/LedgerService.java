@@ -2,6 +2,9 @@ package com.ailedger.ledger.service;
 
 import com.ailedger.asset.domain.Asset;
 import com.ailedger.asset.repository.AssetRepository;
+import com.ailedger.card.domain.Card;
+import com.ailedger.card.domain.CardType;
+import com.ailedger.card.repository.CardRepository;
 import com.ailedger.common.exception.ResourceNotFoundException;
 import com.ailedger.ledger.ai.LedgerParser;
 import com.ailedger.ledger.domain.LedgerEntry;
@@ -36,14 +39,17 @@ public class LedgerService {
 
 	private final LedgerEntryRepository ledgerEntryRepository;
 	private final AssetRepository assetRepository;
+	private final CardRepository cardRepository;
 	private final LedgerParser ledgerParser;
 
 	public LedgerService(
 			LedgerEntryRepository ledgerEntryRepository,
 			AssetRepository assetRepository,
+			CardRepository cardRepository,
 			LedgerParser ledgerParser) {
 		this.ledgerEntryRepository = ledgerEntryRepository;
 		this.assetRepository = assetRepository;
+		this.cardRepository = cardRepository;
 		this.ledgerParser = ledgerParser;
 	}
 
@@ -66,11 +72,15 @@ public class LedgerService {
 				? request.rawInput().trim()
 				: null;
 		List<Asset> allAssets = assetRepository.findAllByOrderByBalanceDescIdAsc();
+		List<Card> allCards = cardRepository.findAllByOrderByTypeAscIdAsc();
+		Map<Long, Asset> assetById = allAssets.stream()
+				.collect(Collectors.toMap(Asset::getId, a -> a));
 
 		List<LedgerEntry> entities = request.entries().stream()
 				.map(item -> {
 					String paymentMethod = item.paymentMethod().trim();
-					Long matchedAssetId = resolveAssetId(paymentMethod, allAssets);
+					Long matchedAssetId = resolveAssetId(paymentMethod, allAssets, allCards);
+					applyAssetBalanceEffect(item.type(), paymentMethod, matchedAssetId, item.amount(), false, assetById);
 					return new LedgerEntry(
 							item.transactionDate(),
 							item.type(),
@@ -103,9 +113,22 @@ public class LedgerService {
 		LedgerEntry entry = ledgerEntryRepository.findById(id)
 				.orElseThrow(() -> new ResourceNotFoundException("거래 내역을 찾을 수 없습니다. id=" + id));
 
+		List<Asset> allAssets = assetRepository.findAllByOrderByBalanceDescIdAsc();
+		Map<Long, Asset> assetById = allAssets.stream()
+				.collect(Collectors.toMap(Asset::getId, a -> a));
+
+		// Reverse previous balance effect
+		applyAssetBalanceEffect(
+				entry.getType(),
+				entry.getPaymentMethod(),
+				entry.getAssetId(),
+				entry.getAmount(),
+				true,
+				assetById);
+
 		boolean paymentUpdated = request.paymentMethod() != null && !request.paymentMethod().isBlank();
 		Long matchedAssetId = paymentUpdated
-				? resolveAssetId(request.paymentMethod().trim(), assetRepository.findAllByOrderByBalanceDescIdAsc())
+				? resolveAssetId(request.paymentMethod().trim(), allAssets, cardRepository.findAllByOrderByTypeAscIdAsc())
 				: null;
 
 		entry.update(
@@ -119,15 +142,33 @@ public class LedgerService {
 				paymentUpdated,
 				request.memo());
 
+		// Apply new balance effect
+		applyAssetBalanceEffect(
+				entry.getType(),
+				entry.getPaymentMethod(),
+				entry.getAssetId(),
+				entry.getAmount(),
+				false,
+				assetById);
+
 		return LedgerEntryResponse.from(entry);
 	}
 
 	@Transactional
 	public void deleteEntry(Long id) {
-		if (!ledgerEntryRepository.existsById(id)) {
-			throw new ResourceNotFoundException("거래 내역을 찾을 수 없습니다. id=" + id);
+		LedgerEntry entry = ledgerEntryRepository.findById(id)
+				.orElseThrow(() -> new ResourceNotFoundException("거래 내역을 찾을 수 없습니다. id=" + id));
+		if (entry.getAssetId() != null) {
+			assetRepository.findById(entry.getAssetId()).ifPresent(asset ->
+					applyAssetBalanceEffect(
+							entry.getType(),
+							entry.getPaymentMethod(),
+							entry.getAssetId(),
+							entry.getAmount(),
+							true,
+							Map.of(asset.getId(), asset)));
 		}
-		ledgerEntryRepository.deleteById(id);
+		ledgerEntryRepository.delete(entry);
 	}
 
 	public MonthlySummaryResponse getSummary(StatsPeriod period, LocalDate date, Integer year, Integer month) {
@@ -256,11 +297,24 @@ public class LedgerService {
 		};
 	}
 
-	private Long resolveAssetId(String paymentMethod, List<Asset> assets) {
-		if (paymentMethod == null || paymentMethod.isBlank() || assets.isEmpty()) {
+	private Long resolveAssetId(String paymentMethod, List<Asset> assets, List<Card> cards) {
+		if (paymentMethod == null || paymentMethod.isBlank()) {
 			return null;
 		}
 		String trimmed = paymentMethod.trim();
+
+		// Credit card does not deduct from an asset immediately (paid on billing date)
+		if (isCreditCardPayment(trimmed)) {
+			return null;
+		}
+
+		// Check card maps directly to its linked bank account asset
+		for (Card card : cards) {
+			if (card.getType() == CardType.CHECK && card.linkedPaymentMethod().equals(trimmed)) {
+				return card.getLinkedAssetId();
+			}
+		}
+
 		for (Asset asset : assets) {
 			String linked = asset.linkedPaymentMethod();
 			if (linked != null && linked.equals(trimmed)) {
@@ -273,6 +327,27 @@ public class LedgerService {
 			}
 		}
 		return null;
+	}
+
+	private void applyAssetBalanceEffect(
+			TransactionType type,
+			String paymentMethod,
+			Long assetId,
+			long amount,
+			boolean reverse,
+			Map<Long, Asset> assetById) {
+		if (assetId == null || amount <= 0 || isCreditCardPayment(paymentMethod)) {
+			return;
+		}
+		Asset asset = assetById.get(assetId);
+		if (asset == null) {
+			return;
+		}
+		long delta = (type == TransactionType.INCOME ? amount : -amount);
+		if (reverse) {
+			delta = -delta;
+		}
+		asset.applyDelta(delta);
 	}
 
 	private record DateRange(

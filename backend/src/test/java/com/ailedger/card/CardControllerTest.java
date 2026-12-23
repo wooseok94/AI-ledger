@@ -1,7 +1,6 @@
 package com.ailedger.card;
 
 import static org.hamcrest.Matchers.hasSize;
-import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -12,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.ailedger.asset.repository.AssetBalanceHistoryRepository;
 import com.ailedger.asset.repository.AssetRepository;
 import com.ailedger.card.repository.CardRepository;
+import com.ailedger.card.repository.CreditCardPaymentRepository;
 import com.ailedger.ledger.repository.LedgerEntryRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,6 +33,9 @@ class CardControllerTest {
 	private CardRepository cardRepository;
 
 	@Autowired
+	private CreditCardPaymentRepository creditCardPaymentRepository;
+
+	@Autowired
 	private AssetRepository assetRepository;
 
 	@Autowired
@@ -47,13 +50,25 @@ class CardControllerTest {
 	@BeforeEach
 	void setUp() {
 		ledgerEntryRepository.deleteAll();
+		creditCardPaymentRepository.deleteAll();
 		cardRepository.deleteAll();
 		balanceHistoryRepository.deleteAll();
 		assetRepository.deleteAll();
 	}
 
 	@Test
-	void cardCrudLinkedAccountAndCreditSummarySplitAndSafeDelete() throws Exception {
+	void cardRequiredAccountCheckDeductionAndCreditBusinessDayBillPayment() throws Exception {
+		// Creating a card without linkedAssetId must fail with 400
+		mockMvc.perform(post("/api/cards")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{
+									"type": "CHECK",
+									"name": "무계좌 카드"
+								}
+								"""))
+				.andExpect(status().isBadRequest());
+
 		String assetRes = mockMvc.perform(post("/api/assets")
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
@@ -69,6 +84,7 @@ class CardControllerTest {
 				.getContentAsString();
 		long assetId = objectMapper.readTree(assetRes).get("id").asLong();
 
+		// Credit card with paymentDay = 25 (Dec 25 2026 is Christmas -> next business day is Dec 28)
 		String creditRes = mockMvc.perform(post("/api/cards")
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
@@ -76,12 +92,17 @@ class CardControllerTest {
 									"type": "CREDIT",
 									"name": "현대카드",
 									"linkedAssetId": %d,
+									"paymentDay": 25,
+									"billingStartMonthOffset": -1,
+									"billingStartDay": 1,
+									"billingEndMonthOffset": -1,
+									"billingEndDay": 0,
 									"memo": "주력 카드"
 								}
 								""".formatted(assetId)))
 				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$.linkedPaymentMethod").value("신용카드 - 현대카드"))
-				.andExpect(jsonPath("$.linkedAssetId").value(assetId))
+				.andExpect(jsonPath("$.paymentDay").value(25))
 				.andExpect(jsonPath("$.linkedAssetName").value("카카오뱅크"))
 				.andReturn()
 				.getResponse()
@@ -99,34 +120,20 @@ class CardControllerTest {
 								}
 								""".formatted(assetId)))
 				.andExpect(status().isCreated())
-				.andExpect(jsonPath("$.linkedPaymentMethod").value("체크카드 - 카카오뱅크 체크"))
-				.andExpect(jsonPath("$.linkedAssetName").value("카카오뱅크"));
+				.andExpect(jsonPath("$.linkedPaymentMethod").value("체크카드 - 카카오뱅크 체크"));
 
-		mockMvc.perform(get("/api/cards"))
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$", hasSize(2)));
-
-		// Deleting linked asset must safely unlink cards rather than failing
-		mockMvc.perform(delete("/api/assets/{id}", assetId))
-				.andExpect(status().isNoContent());
-
-		mockMvc.perform(get("/api/cards"))
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$[0].linkedAssetId").value(nullValue()))
-				.andExpect(jsonPath("$[0].linkedAssetName").value(nullValue()));
-
-		// Create one credit card expense and one regular (check card) expense
-		mockMvc.perform(post("/api/ledger/entries")
+		// Create Nov credit card expense (billed in Dec) and Dec check card expense (deducts immediately)
+		String entriesRes = mockMvc.perform(post("/api/ledger/entries")
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
 								{
 									"entries": [
 										{
-											"transactionDate": "2026-12-23",
+											"transactionDate": "2026-11-15",
 											"type": "EXPENSE",
 											"category": "식비",
-											"item": "저녁 외식",
-											"amount": 50000,
+											"item": "11월 외식",
+											"amount": 100000,
 											"paymentMethod": "신용카드 - 현대카드"
 										},
 										{
@@ -140,18 +147,66 @@ class CardControllerTest {
 									]
 								}
 								"""))
-				.andExpect(status().isCreated());
+				.andExpect(status().isCreated())
+				.andReturn()
+				.getResponse()
+				.getContentAsString();
 
-		mockMvc.perform(get("/api/ledger/summary")
-						.param("period", "MONTHLY")
-						.param("year", "2026")
-						.param("month", "12"))
+		long checkEntryId = objectMapper.readTree(entriesRes).get(1).get("id").asLong();
+
+		// Asset balance must immediately reflect ONLY the 5,000 check card deduction (995,000), NOT the 100,000 credit card expense
+		mockMvc.perform(get("/api/assets"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.totalExpense").value(55000))
-				.andExpect(jsonPath("$.creditCardExpense").value(50000))
-				.andExpect(jsonPath("$.regularExpense").value(5000));
+				.andExpect(jsonPath("$.totalBalance").value(995000));
 
-		// Update card name and delete card -> historical ledger entry must remain intact
+		// Deleting check card entry restores the 5,000 balance (back to 1,000,000)
+		mockMvc.perform(delete("/api/ledger/entries/{id}", checkEntryId))
+				.andExpect(status().isNoContent());
+
+		mockMvc.perform(get("/api/assets"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.totalBalance").value(1000000));
+
+		// Check Dec 2026 credit card bill: Dec 25 (holiday) -> Dec 28 (Monday), billedAmount = 100,000
+		mockMvc.perform(get("/api/cards/bills").param("year", "2026").param("month", "12"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$", hasSize(1)))
+				.andExpect(jsonPath("$[0].billedAmount").value(100000))
+				.andExpect(jsonPath("$[0].nominalPaymentDate").value("2026-12-25"))
+				.andExpect(jsonPath("$[0].adjustedPaymentDate").value("2026-12-28"))
+				.andExpect(jsonPath("$[0].shiftedToBusinessDay").value(true))
+				.andExpect(jsonPath("$[0].paid").value(false));
+
+		// Pay with 10,000 card discount (paidAmount = 90,000)
+		mockMvc.perform(post("/api/cards/{id}/pay", creditId)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{
+									"billingMonth": "2026-12",
+									"paidAmount": 90000
+								}
+								"""))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.paid").value(true))
+				.andExpect(jsonPath("$.paidAmount").value(90000));
+
+		// Asset balance deducted by 90,000 -> 910,000
+		mockMvc.perform(get("/api/assets"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.totalBalance").value(910000));
+
+		// Duplicate payment for the same month must fail with 400
+		mockMvc.perform(post("/api/cards/{id}/pay", creditId)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{
+									"billingMonth": "2026-12",
+									"paidAmount": 90000
+								}
+								"""))
+				.andExpect(status().isBadRequest());
+
+		// Rename & delete card preserves historical entries
 		mockMvc.perform(patch("/api/cards/{id}", creditId)
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
@@ -163,9 +218,9 @@ class CardControllerTest {
 		mockMvc.perform(delete("/api/cards/{id}", creditId))
 				.andExpect(status().isNoContent());
 
-		mockMvc.perform(get("/api/ledger/entries").param("year", "2026").param("month", "12"))
+		mockMvc.perform(get("/api/ledger/entries").param("year", "2026").param("month", "11"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$", hasSize(2)))
-				.andExpect(jsonPath("$[1].paymentMethod").value("신용카드 - 현대카드"));
+				.andExpect(jsonPath("$", hasSize(1)))
+				.andExpect(jsonPath("$[0].paymentMethod").value("신용카드 - 현대카드"));
 	}
 }

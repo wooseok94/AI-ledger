@@ -836,8 +836,9 @@ body {
   z-index: 50;
   background: rgba(15, 23, 42, 0.48);
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
-  transition: opacity 0.22s ease;
+  transition: opacity 0.22s ease, visibility 0.22s ease;
   display: flex;
   justify-content: center;
   align-items: flex-end;
@@ -845,6 +846,7 @@ body {
 
 .sheet-overlay.open {
   opacity: 1;
+  visibility: visible;
   pointer-events: auto;
 }
 
@@ -2808,4 +2810,460 @@ html.dark .adj-badge {
   padding: 0.55rem 0.65rem;
   border-radius: 10px;
   background: var(--surface-subtle);
+}
+
+/* v0.12.0 4 selectable expense split styles, card billing form, credit card bills */
+.hero-integrated-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.hero-integrated-expense {
+  padding: 0.78rem 0.88rem;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 0.58rem;
+}
+
+.hero-integrated-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.hero-integrated-total {
+  font-size: 1.2rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.hero-integrated-pills {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.45rem;
+}
+
+.hero-split-pill {
+  padding: 0.48rem 0.65rem;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  font-size: 0.73rem;
+}
+
+.hero-split-pill strong {
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+
+.hero-split-pill.regular {
+  background: rgba(52, 211, 153, 0.16);
+  border: 1px solid rgba(52, 211, 153, 0.36);
+}
+
+.hero-split-pill.credit {
+  background: rgba(251, 191, 36, 0.16);
+  border: 1px solid rgba(251, 191, 36, 0.36);
+}
+
+.hero-income-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.55rem 0.85rem;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.hero-income-strip strong {
+  font-size: 0.96rem;
+  font-weight: 800;
+}
+
+/* Style 2: Separate Card below Hero */
+.separate-ratio-track {
+  height: 9px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+  display: flex;
+  margin-bottom: 0.72rem;
+}
+
+.separate-ratio-regular {
+  height: 100%;
+  background: #10b981;
+  transition: width 0.3s ease;
+}
+
+.separate-ratio-credit {
+  height: 100%;
+  background: #f59e0b;
+  transition: width 0.3s ease;
+}
+
+.separate-split-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.55rem;
+}
+
+.separate-split-tile {
+  padding: 0.62rem 0.75rem;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+}
+
+.separate-split-tile.regular {
+  border-left: 4px solid #10b981;
+}
+
+.separate-split-tile.credit {
+  border-left: 4px solid #f59e0b;
+}
+
+.separate-split-tile span {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.separate-split-tile strong {
+  font-size: 0.96rem;
+  font-weight: 800;
+}
+
+/* Style 3: Donut Chart */
+.hero-donut-box {
+  margin-top: 0.85rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.24);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.hero-donut-wrap {
+  position: relative;
+  width: 68px;
+  height: 68px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hero-donut-svg {
+  transform: rotate(-90deg);
+}
+
+.hero-donut-center {
+  position: absolute;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.hero-donut-legend {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.52rem;
+}
+
+.hero-donut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+}
+
+.hero-donut-row strong {
+  font-weight: 800;
+}
+
+.hero-donut-row small {
+  font-weight: 600;
+  opacity: 0.8;
+}
+
+/* Style 4: Bold Segment Bar */
+.hero-bold-split {
+  margin-top: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.bold-ratio-track {
+  height: 26px;
+  border-radius: 10px;
+  overflow: hidden;
+  display: flex;
+  background: rgba(15, 23, 42, 0.25);
+}
+
+.bold-ratio-seg {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: #0f172a;
+  transition: width 0.3s ease;
+}
+
+.bold-ratio-seg.regular {
+  background: #34d399;
+}
+
+.bold-ratio-seg.credit {
+  background: #fbbf24;
+}
+
+.bold-split-labels {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0.15rem;
+}
+
+.bold-split-labels .align-right {
+  text-align: right;
+}
+
+.bold-label-tag {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.bold-label-tag.regular {
+  color: #6ee7b7;
+}
+
+.bold-label-tag.credit {
+  color: #fde68a;
+}
+
+.bold-split-labels strong {
+  font-size: 0.92rem;
+  font-weight: 800;
+}
+
+/* Settings: Expense Split Style Picker */
+.split-style-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+
+.split-style-card {
+  padding: 0.7rem 0.78rem;
+  border-radius: 12px;
+  border: 1.5px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 0.24rem;
+  transition: all 0.15s ease;
+}
+
+.split-style-card:hover {
+  border-color: var(--primary);
+}
+
+.split-style-card.active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.split-style-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.84rem;
+  color: var(--text);
+}
+
+.split-style-card.active .split-style-top {
+  color: var(--primary);
+}
+
+.split-style-card span {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+/* Card Billing Form & Credit Card Bill Cards */
+.card-account-missing {
+  margin: 0.25rem 0 0;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--expense);
+}
+
+.credit-billing-edit-box {
+  padding: 0.72rem 0.78rem;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+
+.billing-range-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+
+.inline-select-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.3rem;
+}
+
+.credit-bill-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.credit-bill-card {
+  padding: 0.88rem 0.92rem;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 0.62rem;
+}
+
+.credit-bill-card.is-paid {
+  opacity: 0.82;
+}
+
+.credit-bill-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.credit-bill-name {
+  font-size: 0.94rem;
+  font-weight: 800;
+}
+
+.credit-bill-sub {
+  margin: 0.18rem 0 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.credit-bill-date-col {
+  text-align: right;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.12rem;
+}
+
+.credit-bill-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.24rem;
+  padding: 0.2rem 0.52rem;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.credit-bill-shifted {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.credit-bill-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  padding-top: 0.45rem;
+  border-top: 1px dashed var(--border);
+}
+
+.credit-bill-meta strong {
+  color: var(--text);
+  font-weight: 800;
+}
+
+.credit-bill-action-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.credit-bill-action-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.credit-bill-diff {
+  margin: 0.35rem 0 0;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.credit-bill-diff.discount {
+  color: var(--income);
+}
+
+.credit-bill-diff.extra {
+  color: var(--expense);
+}
+
+.credit-bill-paid-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5rem 0.68rem;
+  border-radius: 10px;
+  background: var(--income-soft);
+  color: var(--income);
+  font-size: 0.82rem;
+}
+
+.paid-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-weight: 800;
 }

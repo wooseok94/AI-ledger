@@ -3,6 +3,7 @@ import {
   DEFAULT_INCOME_CATEGORIES,
   type AppSettings,
   type ComposerDraftState,
+  type ExpenseSplitStyle,
   type InputHistoryItem,
   type PeriodBudgets,
   type StatsPeriod,
@@ -28,6 +29,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   defaultStatsPeriod: 'MONTHLY',
   showNetBalance: true,
   showBudgetInStats: true,
+  expenseSplitStyle: 'integrated',
   darkMode: false,
 };
 
@@ -61,6 +63,18 @@ function safePeriod(val: unknown): StatsPeriod {
   return 'MONTHLY';
 }
 
+function safeSplitStyle(val: unknown): ExpenseSplitStyle {
+  if (
+    val === 'integrated' ||
+    val === 'separate-card' ||
+    val === 'donut' ||
+    val === 'bold-bar'
+  ) {
+    return val;
+  }
+  return 'integrated';
+}
+
 export function loadSettings(): AppSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY) ?? localStorage.getItem(LEGACY_SETTINGS_KEY);
@@ -90,6 +104,7 @@ export function loadSettings(): AppSettings {
       defaultStatsPeriod: safePeriod(parsed.defaultStatsPeriod),
       showNetBalance: parsed.showNetBalance !== false,
       showBudgetInStats: parsed.showBudgetInStats !== false,
+      expenseSplitStyle: safeSplitStyle(parsed.expenseSplitStyle),
       darkMode: Boolean(parsed.darkMode),
     };
   } catch {

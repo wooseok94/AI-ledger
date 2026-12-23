@@ -19,6 +19,7 @@ import type {
   ComposerDraftState,
   CreateAssetPayload,
   CreateCardPayload,
+  CreditCardBill,
   HealthStatus,
   InputHistoryItem,
   LedgerEntry,
@@ -71,6 +72,7 @@ export default function App() {
   const [checkingHealth, setCheckingHealth] = useState(false);
   const [assetOverview, setAssetOverview] = useState<AssetOverview | null>(null);
   const [cards, setCards] = useState<CardItem[]>([]);
+  const [creditCardBills, setCreditCardBills] = useState<CreditCardBill[]>([]);
   const [budgetMap, setBudgetMap] = useState<BudgetMap>({});
   const [categoryBudgetMap, setCategoryBudgetMap] = useState<CategoryBudgetMap>({});
   const [entries, setEntries] = useState<LedgerEntry[]>([]);
@@ -151,14 +153,17 @@ export default function App() {
 
   const loadAssetsCardsBudgets = useCallback(async () => {
     try {
-      const [overview, fetchedCards, fetchedBudgets, fetchedCatBudgets] = await Promise.all([
-        ledgerApi.getAssets(),
-        ledgerApi.getCards(),
-        ledgerApi.getBudgets(),
-        ledgerApi.getCategoryBudgets(),
-      ]);
+      const [overview, fetchedCards, fetchedBills, fetchedBudgets, fetchedCatBudgets] =
+        await Promise.all([
+          ledgerApi.getAssets(),
+          ledgerApi.getCards(),
+          ledgerApi.getCreditCardBills(),
+          ledgerApi.getBudgets(),
+          ledgerApi.getCategoryBudgets(),
+        ]);
       setAssetOverview(overview);
       setCards(fetchedCards);
+      setCreditCardBills(fetchedBills);
       setBudgetMap(budgetsToMap(fetchedBudgets));
       setCategoryBudgetMap(categoryBudgetsToMap(fetchedCatBudgets));
     } catch {
@@ -424,6 +429,25 @@ export default function App() {
     }
   }
 
+  async function handlePayCreditCardBill(
+    cardId: number,
+    billingMonth: string,
+    paidAmount: number
+  ): Promise<boolean> {
+    setErrorMessage(null);
+    try {
+      const paid = await ledgerApi.payCreditCardBill(cardId, { billingMonth, paidAmount });
+      await loadAssetsCardsBudgets();
+      showToast(
+        `${paid.cardName} ${billingMonth} 대금 ${paidAmount.toLocaleString('ko-KR')}원 납부 완료`
+      );
+      return true;
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : '카드대금 납부 처리에 실패했습니다.');
+      return false;
+    }
+  }
+
   async function handleParse(message: string, append: boolean): Promise<boolean> {
     setParsing(true);
     setErrorMessage(null);
@@ -508,6 +532,7 @@ export default function App() {
         await loadPeriodData();
       }
 
+      await loadAssetsCardsBudgets();
       showToast(`${saved.length}건의 거래 내역이 저장되었습니다.`);
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : '거래 내역 저장에 실패했습니다.');
@@ -520,7 +545,7 @@ export default function App() {
     setErrorMessage(null);
     try {
       await ledgerApi.updateEntry(id, payload);
-      await loadPeriodData();
+      await Promise.all([loadPeriodData(), loadAssetsCardsBudgets()]);
       showToast('거래 내역을 수정했습니다.');
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : '수정에 실패했습니다.');
@@ -531,7 +556,7 @@ export default function App() {
     setErrorMessage(null);
     try {
       await ledgerApi.deleteEntry(id);
-      await loadPeriodData();
+      await Promise.all([loadPeriodData(), loadAssetsCardsBudgets()]);
       showToast('거래 내역을 삭제했습니다.');
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : '삭제에 실패했습니다.');
@@ -647,6 +672,7 @@ export default function App() {
               budgetMap={budgetMap}
               showNetBalance={settings.showNetBalance}
               showBudgetInStats={settings.showBudgetInStats}
+              expenseSplitStyle={settings.expenseSplitStyle}
               selectedCategoryFilter={entryCategoryFilter}
               loading={loadingStats}
               isCurrentPeriod={isCurrentPeriod}
@@ -706,7 +732,9 @@ export default function App() {
         {activeTab === 'assets' && (
           <AssetsView
             assetOverview={assetOverview}
+            creditCardBills={creditCardBills}
             onSaveSelectedAssets={handleSaveSelectedAssets}
+            onPayCreditCardBill={handlePayCreditCardBill}
             onOpenAssetManage={() => openMoreSection('assets')}
           />
         )}

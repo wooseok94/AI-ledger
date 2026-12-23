@@ -30,6 +30,7 @@ import {
   type CardType,
   type CreateAssetPayload,
   type CreateCardPayload,
+  type ExpenseSplitStyle,
   type HealthStatus,
   type InputHistoryItem,
   type MoreSection,
@@ -74,6 +75,28 @@ const PERIOD_LABELS: Record<StatsPeriod, string> = {
   YEARLY: '년별',
 };
 const PERIOD_ORDER: StatsPeriod[] = ['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'];
+const SPLIT_STYLE_OPTIONS: { value: ExpenseSplitStyle; title: string; desc: string }[] = [
+  { value: 'integrated', title: '지출 내부 통합', desc: '지출 영역 안에 현금·직불/신용 내장' },
+  { value: 'separate-card', title: '하단 별도 카드', desc: '요약 아래 별도 카드로 분리 표시' },
+  { value: 'donut', title: '도넛 차트형', desc: '원형 도넛 차트와 우측 범례 표시' },
+  { value: 'bold-bar', title: '굵은 비율 바', desc: '바 안에 % 수치와 큰 금액 표시' },
+];
+const MONTH_OFFSET_LABELS: Record<number, string> = {
+  [-2]: '전전월',
+  [-1]: '전월',
+  [0]: '당월',
+};
+const DAYS_1_TO_31 = Array.from({ length: 31 }, (_, i) => i + 1);
+
+function formatBillingPeriodSummary(card: CardItem): string | null {
+  if (card.type !== 'CREDIT') return null;
+  const payDay = card.paymentDay ?? 14;
+  const sOff = MONTH_OFFSET_LABELS[card.billingStartMonthOffset ?? -1] ?? '전월';
+  const sDay = card.billingStartDay ?? 1;
+  const eOff = MONTH_OFFSET_LABELS[card.billingEndMonthOffset ?? -1] ?? '전월';
+  const eDay = card.billingEndDay === 0 || card.billingEndDay == null ? '말일' : `${card.billingEndDay}일`;
+  return `매월 ${payDay}일 결제 · ${sOff} ${sDay}일 ~ ${eOff} ${eDay}`;
+}
 
 function formatHistoryTime(iso: string): string {
   const date = new Date(iso);
@@ -141,6 +164,11 @@ export function SettingsView({
   const [cardType, setCardType] = useState<CardType>('CREDIT');
   const [cardName, setCardName] = useState('');
   const [cardLinkedAssetId, setCardLinkedAssetId] = useState<string>('');
+  const [cardPaymentDay, setCardPaymentDay] = useState<number>(14);
+  const [cardBillStartOffset, setCardBillStartOffset] = useState<number>(-1);
+  const [cardBillStartDay, setCardBillStartDay] = useState<number>(1);
+  const [cardBillEndOffset, setCardBillEndOffset] = useState<number>(-1);
+  const [cardBillEndDay, setCardBillEndDay] = useState<number>(0);
   const [cardMemo, setCardMemo] = useState('');
   const [savingCard, setSavingCard] = useState(false);
   const [editingCardId, setEditingCardId] = useState<number | null>(null);
@@ -509,7 +537,7 @@ export function SettingsView({
 
         {/* Bottom Sheet Popup for Adding Asset */}
         <div
-          className={`sheet-backdrop ${addingAsset ? 'open' : ''}`}
+          className={`sheet-overlay ${addingAsset ? 'open' : ''}`}
           aria-hidden={!addingAsset}
           onClick={(e) => {
             if (e.target === e.currentTarget && !savingAsset) {
@@ -632,18 +660,29 @@ export function SettingsView({
     async function handleCreateCard(e: FormEvent) {
       e.preventDefault();
       const trimmed = cardName.trim();
-      if (!trimmed) return;
+      const assetIdNum = Number(cardLinkedAssetId);
+      if (!trimmed || !assetIdNum) return;
       setSavingCard(true);
       const created = await onCreateCard({
         type: cardType,
         name: trimmed,
-        linkedAssetId: cardLinkedAssetId ? Number(cardLinkedAssetId) : null,
+        linkedAssetId: assetIdNum,
+        paymentDay: cardType === 'CREDIT' ? cardPaymentDay : null,
+        billingStartMonthOffset: cardType === 'CREDIT' ? cardBillStartOffset : null,
+        billingStartDay: cardType === 'CREDIT' ? cardBillStartDay : null,
+        billingEndMonthOffset: cardType === 'CREDIT' ? cardBillEndOffset : null,
+        billingEndDay: cardType === 'CREDIT' ? cardBillEndDay : null,
         memo: cardMemo.trim() || undefined,
       });
       setSavingCard(false);
       if (created) {
         setCardName('');
         setCardLinkedAssetId('');
+        setCardPaymentDay(14);
+        setCardBillStartOffset(-1);
+        setCardBillStartDay(1);
+        setCardBillEndOffset(-1);
+        setCardBillEndDay(0);
         setCardMemo('');
         setAddingCard(false);
       }
@@ -654,20 +693,33 @@ export function SettingsView({
       setEditCardForm({
         type: card.type,
         name: card.name,
-        linkedAssetId: card.linkedAssetId,
-        clearLinkedAsset: false,
+        linkedAssetId: card.linkedAssetId ?? linkableAssets[0]?.id,
+        paymentDay: card.paymentDay ?? 14,
+        billingStartMonthOffset: card.billingStartMonthOffset ?? -1,
+        billingStartDay: card.billingStartDay ?? 1,
+        billingEndMonthOffset: card.billingEndMonthOffset ?? -1,
+        billingEndDay: card.billingEndDay ?? 0,
         memo: card.memo ?? '',
       });
     }
 
     async function saveEditCard(id: number) {
+      if (!editCardForm.linkedAssetId) {
+        window.alert('결제 계좌를 반드시 선택해 주세요.');
+        return;
+      }
       setSavingCard(true);
+      const isCredit = editCardForm.type === 'CREDIT';
       const payload: UpdateCardPayload = {
         type: editCardForm.type,
         name: editCardForm.name,
+        linkedAssetId: editCardForm.linkedAssetId,
+        paymentDay: isCredit ? (editCardForm.paymentDay ?? 14) : null,
+        billingStartMonthOffset: isCredit ? (editCardForm.billingStartMonthOffset ?? -1) : null,
+        billingStartDay: isCredit ? (editCardForm.billingStartDay ?? 1) : null,
+        billingEndMonthOffset: isCredit ? (editCardForm.billingEndMonthOffset ?? -1) : null,
+        billingEndDay: isCredit ? (editCardForm.billingEndDay ?? 0) : null,
         memo: editCardForm.memo,
-        linkedAssetId: editCardForm.linkedAssetId ?? null,
-        clearLinkedAsset: editCardForm.linkedAssetId == null,
       };
       const updated = await onUpdateCard(id, payload);
       setSavingCard(false);
@@ -795,17 +847,20 @@ export function SettingsView({
                           />
                         </label>
                         <label className="field">
-                          <span>연결 계좌 (선택)</span>
+                          <span>결제 계좌 (필수)</span>
                           <select
+                            required
                             value={editCardForm.linkedAssetId ?? ''}
                             onChange={(e) =>
                               setEditCardForm({
                                 ...editCardForm,
-                                linkedAssetId: e.target.value ? Number(e.target.value) : null,
+                                linkedAssetId: e.target.value ? Number(e.target.value) : undefined,
                               })
                             }
                           >
-                            <option value="">연결 안 함</option>
+                            <option value="" disabled>
+                              계좌 선택
+                            </option>
                             {linkableAssets.map((a) => (
                               <option key={a.id} value={a.id}>
                                 [{ASSET_TYPE_LABELS[a.type]}] {a.name}
@@ -824,6 +879,96 @@ export function SettingsView({
                           />
                         </label>
                       </div>
+
+                      {(editCardForm.type ?? card.type) === 'CREDIT' && (
+                        <div className="credit-billing-edit-box top-gap">
+                          <label className="field">
+                            <span>매월 결제일</span>
+                            <select
+                              value={editCardForm.paymentDay ?? 14}
+                              onChange={(e) =>
+                                setEditCardForm({
+                                  ...editCardForm,
+                                  paymentDay: Number(e.target.value),
+                                })
+                              }
+                            >
+                              {DAYS_1_TO_31.map((d) => (
+                                <option key={d} value={d}>
+                                  매월 {d}일
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <div className="billing-range-grid top-gap">
+                            <label className="field">
+                              <span>이용 시작</span>
+                              <div className="inline-select-pair">
+                                <select
+                                  value={editCardForm.billingStartMonthOffset ?? -1}
+                                  onChange={(e) =>
+                                    setEditCardForm({
+                                      ...editCardForm,
+                                      billingStartMonthOffset: Number(e.target.value),
+                                    })
+                                  }
+                                >
+                                  <option value={-2}>전전월</option>
+                                  <option value={-1}>전월</option>
+                                </select>
+                                <select
+                                  value={editCardForm.billingStartDay ?? 1}
+                                  onChange={(e) =>
+                                    setEditCardForm({
+                                      ...editCardForm,
+                                      billingStartDay: Number(e.target.value),
+                                    })
+                                  }
+                                >
+                                  {DAYS_1_TO_31.map((d) => (
+                                    <option key={d} value={d}>
+                                      {d}일
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            </label>
+                            <label className="field">
+                              <span>이용 종료</span>
+                              <div className="inline-select-pair">
+                                <select
+                                  value={editCardForm.billingEndMonthOffset ?? -1}
+                                  onChange={(e) =>
+                                    setEditCardForm({
+                                      ...editCardForm,
+                                      billingEndMonthOffset: Number(e.target.value),
+                                    })
+                                  }
+                                >
+                                  <option value={-1}>전월</option>
+                                  <option value={0}>당월</option>
+                                </select>
+                                <select
+                                  value={editCardForm.billingEndDay ?? 0}
+                                  onChange={(e) =>
+                                    setEditCardForm({
+                                      ...editCardForm,
+                                      billingEndDay: Number(e.target.value),
+                                    })
+                                  }
+                                >
+                                  <option value={0}>말일</option>
+                                  {DAYS_1_TO_31.map((d) => (
+                                    <option key={d} value={d}>
+                                      {d}일
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            </label>
+                          </div>
+                        </div>
+                      )}
                       <div className="inline-edit-actions">
                         <button
                           type="button"
@@ -869,11 +1014,16 @@ export function SettingsView({
                           </span>
                           <strong className="manage-item-name">{card.name}</strong>
                         </div>
-                        {card.linkedAssetName && (
+                        {card.linkedAssetName ? (
                           <p className="card-account-link">
                             <Landmark size={11} />
-                            <span>연결 계좌 · {card.linkedAssetName}</span>
+                            <span>결제 계좌 · {card.linkedAssetName}</span>
                           </p>
+                        ) : (
+                          <p className="card-account-missing">결제 계좌 미지정 (수정 필요)</p>
+                        )}
+                        {formatBillingPeriodSummary(card) && (
+                          <p className="manage-item-memo">{formatBillingPeriodSummary(card)}</p>
                         )}
                         {card.memo && <p className="manage-item-memo">{card.memo}</p>}
                       </div>
@@ -899,7 +1049,7 @@ export function SettingsView({
 
         {/* Bottom Sheet Popup for Adding Card */}
         <div
-          className={`sheet-backdrop ${addingCard ? 'open' : ''}`}
+          className={`sheet-overlay ${addingCard ? 'open' : ''}`}
           aria-hidden={!addingCard}
           onClick={(e) => {
             if (e.target === e.currentTarget && !savingCard) {
@@ -930,83 +1080,217 @@ export function SettingsView({
                 </button>
               </div>
 
-              <form onSubmit={(e) => void handleCreateCard(e)}>
-                <div className="preset-row">
-                  {CARD_TYPES.map((t) => (
+              {linkableAssets.length === 0 ? (
+                <div className="empty-compact">
+                  카드를 등록하려면 먼저 결제 계좌(예금 또는 페이 계좌)를 1개 이상 등록해야
+                  합니다.
+                  <div className="top-gap">
                     <button
-                      key={t}
                       type="button"
-                      className={`chip-btn ${cardType === t ? 'active' : ''}`}
-                      onClick={() => setCardType(t)}
+                      className="btn btn-primary btn-sm"
+                      onClick={() => {
+                        setAddingCard(false);
+                        onChangeSection('assets');
+                      }}
                     >
-                      {CARD_TYPE_LABELS[t]}
+                      자산 관리로 이동
                     </button>
-                  ))}
+                  </div>
                 </div>
+              ) : (
+                <form onSubmit={(e) => void handleCreateCard(e)}>
+                  <div className="preset-row">
+                    {CARD_TYPES.map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        className={`chip-btn ${cardType === t ? 'active' : ''}`}
+                        onClick={() => setCardType(t)}
+                      >
+                        {CARD_TYPE_LABELS[t]}
+                      </button>
+                    ))}
+                  </div>
 
-                <div className="draft-grid top-gap">
-                  <label className="field">
-                    <span>카드명</span>
+                  <div className="draft-grid top-gap">
+                    <label className="field">
+                      <span>카드명</span>
+                      <input
+                        type="text"
+                        required
+                        maxLength={80}
+                        placeholder="예: 현대카드, 카카오뱅크 체크"
+                        value={cardName}
+                        onChange={(e) => setCardName(e.target.value)}
+                      />
+                    </label>
+                    <label className="field">
+                      <span>결제 계좌 (필수)</span>
+                      <select
+                        required
+                        value={cardLinkedAssetId}
+                        onChange={(e) => setCardLinkedAssetId(e.target.value)}
+                      >
+                        <option value="" disabled>
+                          결제 계좌 선택
+                        </option>
+                        {linkableAssets.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            [{ASSET_TYPE_LABELS[a.type]}] {a.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+
+                  {cardType === 'CREDIT' && (
+                    <div className="credit-billing-edit-box top-gap">
+                      <label className="field">
+                        <span>매월 결제일 (영업일 기준 자동 조정)</span>
+                        <select
+                          value={cardPaymentDay}
+                          onChange={(e) => setCardPaymentDay(Number(e.target.value))}
+                        >
+                          {DAYS_1_TO_31.map((d) => (
+                            <option key={d} value={d}>
+                              매월 {d}일
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <div className="preset-row top-gap">
+                        <button
+                          type="button"
+                          className={`chip-btn ${
+                            cardBillStartOffset === -1 &&
+                            cardBillStartDay === 1 &&
+                            cardBillEndOffset === -1 &&
+                            cardBillEndDay === 0
+                              ? 'active'
+                              : ''
+                          }`}
+                          onClick={() => {
+                            setCardBillStartOffset(-1);
+                            setCardBillStartDay(1);
+                            setCardBillEndOffset(-1);
+                            setCardBillEndDay(0);
+                          }}
+                        >
+                          전월 1일 ~ 말일
+                        </button>
+                        <button
+                          type="button"
+                          className={`chip-btn ${
+                            cardBillStartOffset === -1 &&
+                            cardBillStartDay === 15 &&
+                            cardBillEndOffset === 0 &&
+                            cardBillEndDay === 14
+                              ? 'active'
+                              : ''
+                          }`}
+                          onClick={() => {
+                            setCardBillStartOffset(-1);
+                            setCardBillStartDay(15);
+                            setCardBillEndOffset(0);
+                            setCardBillEndDay(14);
+                          }}
+                        >
+                          전월 15일 ~ 당월 14일
+                        </button>
+                      </div>
+
+                      <div className="billing-range-grid top-gap">
+                        <label className="field">
+                          <span>청구 이용 시작</span>
+                          <div className="inline-select-pair">
+                            <select
+                              value={cardBillStartOffset}
+                              onChange={(e) => setCardBillStartOffset(Number(e.target.value))}
+                            >
+                              <option value={-2}>전전월</option>
+                              <option value={-1}>전월</option>
+                            </select>
+                            <select
+                              value={cardBillStartDay}
+                              onChange={(e) => setCardBillStartDay(Number(e.target.value))}
+                            >
+                              {DAYS_1_TO_31.map((d) => (
+                                <option key={d} value={d}>
+                                  {d}일
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </label>
+
+                        <label className="field">
+                          <span>청구 이용 종료</span>
+                          <div className="inline-select-pair">
+                            <select
+                              value={cardBillEndOffset}
+                              onChange={(e) => setCardBillEndOffset(Number(e.target.value))}
+                            >
+                              <option value={-1}>전월</option>
+                              <option value={0}>당월</option>
+                            </select>
+                            <select
+                              value={cardBillEndDay}
+                              onChange={(e) => setCardBillEndDay(Number(e.target.value))}
+                            >
+                              <option value={0}>말일</option>
+                              {DAYS_1_TO_31.map((d) => (
+                                <option key={d} value={d}>
+                                  {d}일
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </label>
+                      </div>
+                    </div>
+                  )}
+
+                  <label className="field top-gap">
+                    <span>메모 (선택)</span>
                     <input
                       type="text"
-                      required
-                      maxLength={80}
-                      placeholder="예: 현대카드, 카카오뱅크 체크"
-                      value={cardName}
-                      onChange={(e) => setCardName(e.target.value)}
+                      maxLength={200}
+                      placeholder="예: 생활비 주력, 교통비 결제"
+                      value={cardMemo}
+                      onChange={(e) => setCardMemo(e.target.value)}
                     />
                   </label>
-                  <label className="field">
-                    <span>연결 계좌 (선택)</span>
-                    <select
-                      value={cardLinkedAssetId}
-                      onChange={(e) => setCardLinkedAssetId(e.target.value)}
+
+                  {linkedPreview && (
+                    <p className="linked-hint top-gap">
+                      <CreditCard size={13} />
+                      <span>
+                        결제수단에 <strong>{linkedPreview}</strong> 자동 연동
+                      </span>
+                    </p>
+                  )}
+
+                  <div className="inline-edit-actions top-gap">
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      disabled={savingCard}
+                      onClick={() => setAddingCard(false)}
                     >
-                      <option value="">연결 안 함</option>
-                      {linkableAssets.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          [{ASSET_TYPE_LABELS[a.type]}] {a.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-
-                <label className="field top-gap">
-                  <span>메모 (선택)</span>
-                  <input
-                    type="text"
-                    maxLength={200}
-                    placeholder="예: 생활비 주력, 교통비 결제"
-                    value={cardMemo}
-                    onChange={(e) => setCardMemo(e.target.value)}
-                  />
-                </label>
-
-                {linkedPreview && (
-                  <p className="linked-hint top-gap">
-                    <CreditCard size={13} />
-                    <span>
-                      결제수단에 <strong>{linkedPreview}</strong> 자동 연동
-                    </span>
-                  </p>
-                )}
-
-                <div className="inline-edit-actions top-gap">
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    disabled={savingCard}
-                    onClick={() => setAddingCard(false)}
-                  >
-                    취소
-                  </button>
-                  <button type="submit" className="btn btn-primary" disabled={savingCard}>
-                    <Check size={15} />
-                    <span>{savingCard ? '저장 중...' : '카드 등록'}</span>
-                  </button>
-                </div>
-              </form>
+                      취소
+                    </button>
+                    <button
+                      type="submit"
+                      className="btn btn-primary"
+                      disabled={savingCard || !cardLinkedAssetId}
+                    >
+                      <Check size={15} />
+                      <span>{savingCard ? '저장 중...' : '카드 등록'}</span>
+                    </button>
+                  </div>
+                </form>
+              )}
             </div>
           </div>
         </div>
@@ -1319,6 +1603,32 @@ export function SettingsView({
             >
               <span className="toggle-knob" />
             </button>
+          </div>
+        </section>
+
+        <section className="card">
+          <div className="card-header">
+            <h2>지출 구성 표시 스타일</h2>
+            <span className="hint-text">현금·직불 / 신용 표시 방식</span>
+          </div>
+          <div className="split-style-grid">
+            {SPLIT_STYLE_OPTIONS.map((opt) => {
+              const active = settings.expenseSplitStyle === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  className={`split-style-card ${active ? 'active' : ''}`}
+                  onClick={() => onSaveSettings({ ...settings, expenseSplitStyle: opt.value })}
+                >
+                  <div className="split-style-top">
+                    <strong>{opt.title}</strong>
+                    {active && <Check size={14} />}
+                  </div>
+                  <span>{opt.desc}</span>
+                </button>
+              );
+            })}
           </div>
         </section>
       </div>

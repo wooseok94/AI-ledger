@@ -83,6 +83,10 @@ public class Asset {
 		}
 	}
 
+	public void applyDelta(long delta) {
+		this.balance = Math.max(0L, this.balance + delta);
+	}
+
 	public String linkedPaymentMethod() {
 		return switch (this.type) {
 			case DEPOSIT -> "계좌이체 - " + this.name;

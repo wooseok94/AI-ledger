@@ -9,11 +9,13 @@ import type {
   CategoryBudgetUpsertPayload,
   CreateAssetPayload,
   CreateCardPayload,
+  CreditCardBill,
   HealthStatus,
   LedgerEntry,
   LedgerSummary,
   ParsedLedgerEntry,
   ParseLedgerResponse,
+  PayCreditCardBillPayload,
   StatsPeriod,
   UpdateAssetPayload,
   UpdateCardPayload,
@@ -161,6 +163,24 @@ export const ledgerApi = {
 
   getCards(): Promise<CardItem[]> {
     return request<CardItem[]>('/api/cards');
+  },
+
+  getCreditCardBills(year?: number, month?: number): Promise<CreditCardBill[]> {
+    const params = new URLSearchParams();
+    if (year !== undefined) params.set('year', String(year));
+    if (month !== undefined) params.set('month', String(month));
+    const qs = params.toString();
+    return request<CreditCardBill[]>(`/api/cards/bills${qs ? `?${qs}` : ''}`);
+  },
+
+  payCreditCardBill(
+    cardId: number,
+    payload: PayCreditCardBillPayload
+  ): Promise<CreditCardBill> {
+    return request<CreditCardBill>(`/api/cards/${cardId}/pay`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
   },
 
   createCard(payload: CreateCardPayload): Promise<CardItem> {

@@ -87,7 +87,7 @@ public class DataSeeder implements ApplicationRunner {
 				new AssetBalanceHistory(kakaoPay.getId(), 160_000L, 145_000L, "자동충전 차액 조정")));
 
 		cardRepository.saveAll(List.of(
-				new Card(CardType.CREDIT, "현대카드", shinhan.getId(), "생활비 주력 신용카드"),
+				new Card(CardType.CREDIT, "현대카드", shinhan.getId(), 25, -1, 1, -1, 0, "생활비 주력 신용카드"),
 				new Card(CardType.CHECK, "카카오뱅크 체크", kakaoBank.getId(), "교통·소액 결제용")));
 
 		LocalDate today = LocalDate.now(KOREA_ZONE);
@@ -138,7 +138,7 @@ public class DataSeeder implements ApplicationRunner {
 				new LedgerEntry(today, TransactionType.EXPENSE, "카페/간식", "아이스 아메리카노", 4_500L,
 						"페이결제(이체) - 카카오페이", kakaoPay.getId(), null, "커피 4500원 카카오페이"),
 				new LedgerEntry(today, TransactionType.EXPENSE, "교통", "지하철·버스", 3_100L,
-						"체크카드 - 카카오뱅크 체크", null, "출퇴근", null),
+						"체크카드 - 카카오뱅크 체크", kakaoBank.getId(), "출퇴근", null),
 
 				new LedgerEntry(yesterday, TransactionType.EXPENSE, "생활/마트", "이마트 장보기", 58_400L,
 						"신용카드 - 현대카드", null, "주간 식재료", "어제 마트 장보기 58400원 현대카드"),
@@ -158,7 +158,7 @@ public class DataSeeder implements ApplicationRunner {
 				new LedgerEntry(tenDaysAgo, TransactionType.INCOME, "급여", "월급", 3_200_000L,
 						"카카오뱅크", kakaoBank.getId(), "정기 급여", null),
 				new LedgerEntry(tenDaysAgo, TransactionType.EXPENSE, "의료/건강", "약국 감기약", 8_500L,
-						"체크카드 - 카카오뱅크 체크", null, null, null),
+						"체크카드 - 카카오뱅크 체크", kakaoBank.getId(), null, null),
 				new LedgerEntry(tenDaysAgo, TransactionType.EXPENSE, "문화/여가", "영화 예매", 30_000L,
 						"신용카드 - 현대카드", null, "주말 영화", null),
 

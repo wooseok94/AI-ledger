@@ -867,7 +867,7 @@ export function BudgetView({
 
       {/* 6. Unified Goal Budget Edit Bottom-Sheet Popup */}
       <div
-        className={`sheet-backdrop ${editModalOpen ? 'open' : ''}`}
+        className={`sheet-overlay ${editModalOpen ? 'open' : ''}`}
         aria-hidden={!editModalOpen}
         onClick={(e) => {
           if (e.target === e.currentTarget && !saving) {
@@ -1077,7 +1077,7 @@ export function BudgetView({
 
       {/* 7. Category Budget Allocation Bottom-Sheet Popup */}
       <div
-        className={`sheet-backdrop ${catModalOpen ? 'open' : ''}`}
+        className={`sheet-overlay ${catModalOpen ? 'open' : ''}`}
         aria-hidden={!catModalOpen}
         onClick={(e) => {
           if (e.target === e.currentTarget && !saving) {

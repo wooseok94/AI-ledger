@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   ArrowRight,
+  Calendar,
   Check,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  CreditCard,
+  Landmark,
   ListChecks,
   SlidersHorizontal,
 } from 'lucide-react';
@@ -14,13 +18,20 @@ import {
   type AssetOverview,
   type AssetTimeline,
   type AssetType,
+  type CreditCardBill,
   type LedgerEntry,
 } from '../types/ledger';
 import { formatKoreanDate, formatWon } from '../utils/format';
 
 interface AssetsViewProps {
   assetOverview: AssetOverview | null;
+  creditCardBills: CreditCardBill[];
   onSaveSelectedAssets: (selectedIds: number[]) => Promise<void>;
+  onPayCreditCardBill: (
+    cardId: number,
+    billingMonth: string,
+    paidAmount: number
+  ) => Promise<boolean>;
   onOpenAssetManage: () => void;
 }
 
@@ -53,13 +64,32 @@ function formatTimestamp(iso: string): string {
 
 export function AssetsView({
   assetOverview,
+  creditCardBills,
   onSaveSelectedAssets,
+  onPayCreditCardBill,
   onOpenAssetManage,
 }: AssetsViewProps) {
   const [activeTab, setActiveTab] = useState<AssetTab>('ALL');
   const [pickerOpen, setPickerOpen] = useState(false);
   const [draftSelectedIds, setDraftSelectedIds] = useState<number[]>([]);
   const [savingSelection, setSavingSelection] = useState(false);
+
+  // Editable actual payment amounts per credit card bill (supports card discounts/cashback)
+  const [billPayInputs, setBillPayInputs] = useState<Record<string, string>>({});
+  const [payingBillKey, setPayingBillKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    setBillPayInputs((prev) => {
+      const next = { ...prev };
+      for (const bill of creditCardBills) {
+        const key = `${bill.cardId}:${bill.billingMonth}`;
+        if (next[key] === undefined) {
+          next[key] = String(bill.billedAmount);
+        }
+      }
+      return next;
+    });
+  }, [creditCardBills]);
 
   // Detail state
   const [selectedAssetId, setSelectedAssetId] = useState<number | null>(null);
@@ -426,6 +456,128 @@ export function AssetsView({
           </ul>
         )}
       </section>
+
+      {/* Credit Card Bills Section */}
+      {creditCardBills.length > 0 && (
+        <section className="card" aria-label="신용카드 결제 예정">
+          <div className="card-header">
+            <div className="card-title-row">
+              <CreditCard className="icon-accent" size={17} />
+              <h2>신용카드 결제 예정</h2>
+            </div>
+            <span className="hint-text">영업일 기준 자동 계산</span>
+          </div>
+
+          <ul className="credit-bill-list">
+            {creditCardBills.map((bill) => {
+              const key = `${bill.cardId}:${bill.billingMonth}`;
+              const rawVal = billPayInputs[key] ?? String(bill.billedAmount);
+              const numericPaid = Number(rawVal.replace(/[^\d]/g, '')) || 0;
+              const diff = bill.billedAmount - numericPaid;
+              const isPaying = payingBillKey === key;
+
+              return (
+                <li key={key} className={`credit-bill-card ${bill.paid ? 'is-paid' : ''}`}>
+                  <div className="credit-bill-top">
+                    <div>
+                      <strong className="credit-bill-name">{bill.cardName}</strong>
+                      <p className="credit-bill-sub">
+                        <Landmark size={11} />
+                        <span>
+                          {bill.linkedAssetName
+                            ? `결제 계좌 · ${bill.linkedAssetName}`
+                            : '결제 계좌 미지정'}
+                        </span>
+                      </p>
+                    </div>
+
+                    <div className="credit-bill-date-col">
+                      <span className="credit-bill-date">
+                        <Calendar size={11} />
+                        <span>{formatKoreanDate(bill.adjustedPaymentDate)}</span>
+                      </span>
+                      {bill.shiftedToBusinessDay && (
+                        <small className="credit-bill-shifted">
+                          원래 {Number(bill.nominalPaymentDate.slice(8))}일 → 영업일
+                        </small>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="credit-bill-meta">
+                    <span>
+                      이용기간 {bill.usageStartDate.slice(5).replace('-', '.')} ~{' '}
+                      {bill.usageEndDate.slice(5).replace('-', '.')}
+                    </span>
+                    <strong>청구 집계 {formatWon(bill.billedAmount)}</strong>
+                  </div>
+
+                  {bill.paid ? (
+                    <div className="credit-bill-paid-bar">
+                      <span className="paid-status-pill">
+                        <CheckCircle2 size={14} />
+                        <span>납부 완료</span>
+                      </span>
+                      <strong>{formatWon(bill.paidAmount ?? 0)} 출금됨</strong>
+                    </div>
+                  ) : (
+                    <div className="credit-bill-pay-box">
+                      <label className="field credit-bill-input-field">
+                        <span>실제 납부 금액 (할인·혜택 반영 수정 가능)</span>
+                        <div className="credit-bill-action-row">
+                          <input
+                            type="number"
+                            min={0}
+                            step={100}
+                            value={rawVal}
+                            onChange={(e) =>
+                              setBillPayInputs((prev) => ({
+                                ...prev,
+                                [key]: e.target.value,
+                              }))
+                            }
+                          />
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            disabled={isPaying || !bill.linkedAssetId}
+                            onClick={async () => {
+                              if (
+                                !window.confirm(
+                                  `${bill.cardName} ${bill.billingMonth} 카드대금 ${formatWon(numericPaid)}을(를) "${bill.linkedAssetName}" 계좌에서 차감하여 납부 처리할까요?`
+                                )
+                              ) {
+                                return;
+                              }
+                              setPayingBillKey(key);
+                              await onPayCreditCardBill(
+                                bill.cardId,
+                                bill.billingMonth,
+                                numericPaid
+                              );
+                              setPayingBillKey(null);
+                            }}
+                          >
+                            <Check size={14} />
+                            <span>{isPaying ? '처리 중' : '납부'}</span>
+                          </button>
+                        </div>
+                      </label>
+                      {diff !== 0 && (
+                        <p className={`credit-bill-diff ${diff > 0 ? 'discount' : 'extra'}`}>
+                          {diff > 0
+                            ? `청구 금액 대비 ${formatWon(diff)} 할인·절감 적용`
+                            : `청구 금액 대비 +${formatWon(Math.abs(diff))} 추가 조정`}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
       {/* Bottom Sheet Popup for Primary Asset Selection */}
       <div

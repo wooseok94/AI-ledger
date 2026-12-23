@@ -1,12 +1,11 @@
 import {
   ChevronLeft,
   ChevronRight,
-  CornerDownRight,
   RotateCcw,
   TrendingDown,
   TrendingUp,
 } from 'lucide-react';
-import type { LedgerSummary, StatsPeriod } from '../types/ledger';
+import type { ExpenseSplitStyle, LedgerSummary, StatsPeriod } from '../types/ledger';
 import { getBudgetAmount, getPeriodKeyFromSelection, type BudgetMap } from '../utils/budget';
 import { formatCompactWon, formatFullKoreanDate, formatWeekRange, formatWon } from '../utils/format';
 
@@ -19,6 +18,7 @@ interface StatsDashboardProps {
   budgetMap: BudgetMap;
   showNetBalance: boolean;
   showBudgetInStats: boolean;
+  expenseSplitStyle: ExpenseSplitStyle;
   selectedCategoryFilter: string | null;
   loading: boolean;
   isCurrentPeriod: boolean;
@@ -54,6 +54,7 @@ export function StatsDashboard({
   budgetMap,
   showNetBalance,
   showBudgetInStats,
+  expenseSplitStyle,
   selectedCategoryFilter,
   loading,
   isCurrentPeriod,
@@ -102,6 +103,7 @@ export function StatsDashboard({
     currentPeriodBudget > 0 ? Math.round((totalExpense / currentPeriodBudget) * 100) : null;
   const remainingBudget = currentPeriodBudget - totalExpense;
 
+  const showSplit = creditCardExpense > 0 && totalExpense > 0;
   const creditPct =
     totalExpense > 0 ? Math.round((creditCardExpense / totalExpense) * 100) : 0;
   const regularPct = totalExpense > 0 ? 100 - creditPct : 0;
@@ -111,10 +113,16 @@ export function StatsDashboard({
     0
   );
 
+  // Donut SVG geometry for Style 3
+  const donutRadius = 26;
+  const donutCircumference = 2 * Math.PI * donutRadius;
+  const regularStroke = (regularPct / 100) * donutCircumference;
+  const creditStroke = (creditPct / 100) * donutCircumference;
+
   return (
     <div className="stats-stack">
       <section className="card period-card" aria-label="기간 선택">
-        <div className="segmented-control four-col" role="tablist" aria-label="통계 단위">
+        <div className="segmented-control four-col" role="tablist" aria-label="가계부 단위">
           {PERIOD_OPTIONS.map((opt) => (
             <button
               key={opt.value}
@@ -160,47 +168,156 @@ export function StatsDashboard({
           </div>
         )}
 
-        <div className="hero-split">
-          <div className="hero-metric">
-            <span className="hero-metric-label">
-              <TrendingDown size={14} className="metric-icon expense-light" />
-              지출
-            </span>
-            <strong>{formatWon(totalExpense)}</strong>
-          </div>
-          <div className="hero-divider" />
-          <div className="hero-metric">
-            <span className="hero-metric-label">
-              <TrendingUp size={14} className="metric-icon income-light" />
-              수입
-            </span>
-            <strong>{formatWon(totalIncome)}</strong>
-          </div>
-        </div>
+        {/* Style 1: Integrated Expense Main Card + Income Strip */}
+        {showSplit && expenseSplitStyle === 'integrated' ? (
+          <div className="hero-integrated-stack">
+            <div className="hero-integrated-expense">
+              <div className="hero-integrated-top">
+                <span className="hero-metric-label">
+                  <TrendingDown size={14} className="metric-icon expense-light" />
+                  지출
+                </span>
+                <strong className="hero-integrated-total">{formatWon(totalExpense)}</strong>
+              </div>
 
-        {creditCardExpense > 0 && totalExpense > 0 && (
-          <div className="expense-split-box" aria-label="지출 구성 일반 및 신용 비율">
-            <div className="expense-split-header">
-              <CornerDownRight size={13} />
-              <span>지출 구성</span>
+              <div className="dual-ratio-track">
+                {regularPct > 0 && (
+                  <div className="dual-ratio-regular" style={{ width: `${regularPct}%` }} />
+                )}
+                <div className="dual-ratio-credit" style={{ width: `${creditPct}%` }} />
+              </div>
+
+              <div className="hero-integrated-pills">
+                <div className="hero-split-pill regular">
+                  <span className="split-item">
+                    <i className="split-dot regular" />
+                    현금·직불 {regularPct}%
+                  </span>
+                  <strong>{formatWon(regularExpense)}</strong>
+                </div>
+                <div className="hero-split-pill credit">
+                  <span className="split-item">
+                    <i className="split-dot credit" />
+                    신용 {creditPct}%
+                  </span>
+                  <strong>{formatWon(creditCardExpense)}</strong>
+                </div>
+              </div>
             </div>
-            <div className="expense-split-meta">
-              <span className="split-item">
-                <i className="split-dot regular" />
-                일반 {formatWon(regularExpense)} ({regularPct}%)
+
+            <div className="hero-income-strip">
+              <span className="hero-metric-label">
+                <TrendingUp size={14} className="metric-icon income-light" />
+                수입
               </span>
-              <span className="split-item">
-                <i className="split-dot credit" />
-                신용 {formatWon(creditCardExpense)} ({creditPct}%)
-              </span>
-            </div>
-            <div className="dual-ratio-track">
-              {regularPct > 0 && (
-                <div className="dual-ratio-regular" style={{ width: `${regularPct}%` }} />
-              )}
-              <div className="dual-ratio-credit" style={{ width: `${creditPct}%` }} />
+              <strong>{formatWon(totalIncome)}</strong>
             </div>
           </div>
+        ) : (
+          <>
+            <div className="hero-split">
+              <div className="hero-metric">
+                <span className="hero-metric-label">
+                  <TrendingDown size={14} className="metric-icon expense-light" />
+                  지출
+                </span>
+                <strong>{formatWon(totalExpense)}</strong>
+              </div>
+              <div className="hero-divider" />
+              <div className="hero-metric">
+                <span className="hero-metric-label">
+                  <TrendingUp size={14} className="metric-icon income-light" />
+                  수입
+                </span>
+                <strong>{formatWon(totalIncome)}</strong>
+              </div>
+            </div>
+
+            {/* Style 3: Donut Chart */}
+            {showSplit && expenseSplitStyle === 'donut' && (
+              <div className="hero-donut-box" aria-label="지출 구성 도넛 차트">
+                <div className="hero-donut-wrap">
+                  <svg width="68" height="68" viewBox="0 0 68 68" className="hero-donut-svg">
+                    <circle
+                      cx="34"
+                      cy="34"
+                      r={donutRadius}
+                      fill="none"
+                      stroke="rgba(255,255,255,0.18)"
+                      strokeWidth="9"
+                    />
+                    <circle
+                      cx="34"
+                      cy="34"
+                      r={donutRadius}
+                      fill="none"
+                      stroke="#34d399"
+                      strokeWidth="9"
+                      strokeDasharray={`${regularStroke} ${donutCircumference}`}
+                    />
+                    <circle
+                      cx="34"
+                      cy="34"
+                      r={donutRadius}
+                      fill="none"
+                      stroke="#fbbf24"
+                      strokeWidth="9"
+                      strokeDasharray={`${creditStroke} ${donutCircumference}`}
+                      strokeDashoffset={-regularStroke}
+                    />
+                  </svg>
+                  <span className="hero-donut-center">지출</span>
+                </div>
+
+                <div className="hero-donut-legend">
+                  <div className="hero-donut-row">
+                    <span className="split-item">
+                      <i className="split-dot regular" />
+                      현금·직불
+                    </span>
+                    <strong>
+                      {formatWon(regularExpense)} <small>({regularPct}%)</small>
+                    </strong>
+                  </div>
+                  <div className="hero-donut-row">
+                    <span className="split-item">
+                      <i className="split-dot credit" />
+                      신용
+                    </span>
+                    <strong>
+                      {formatWon(creditCardExpense)} <small>({creditPct}%)</small>
+                    </strong>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Style 4: Bold Segment Bar with In-Bar Labels */}
+            {showSplit && expenseSplitStyle === 'bold-bar' && (
+              <div className="hero-bold-split" aria-label="현금·직불 및 신용 지출 비율">
+                <div className="bold-ratio-track">
+                  {regularPct > 0 && (
+                    <div className="bold-ratio-seg regular" style={{ width: `${regularPct}%` }}>
+                      {regularPct >= 14 ? `${regularPct}%` : ''}
+                    </div>
+                  )}
+                  <div className="bold-ratio-seg credit" style={{ width: `${creditPct}%` }}>
+                    {creditPct >= 14 ? `${creditPct}%` : ''}
+                  </div>
+                </div>
+                <div className="bold-split-labels">
+                  <div>
+                    <span className="bold-label-tag regular">현금·직불</span>
+                    <strong>{formatWon(regularExpense)}</strong>
+                  </div>
+                  <div className="align-right">
+                    <span className="bold-label-tag credit">신용</span>
+                    <strong>{formatWon(creditCardExpense)}</strong>
+                  </div>
+                </div>
+              </div>
+            )}
+          </>
         )}
 
         {showBudgetInStats && (
@@ -237,6 +354,32 @@ export function StatsDashboard({
           </div>
         )}
       </section>
+
+      {/* Style 2: Separate Card below Hero */}
+      {showSplit && expenseSplitStyle === 'separate-card' && (
+        <section className="card separate-split-card" aria-label="지출 결제 구성">
+          <div className="card-header">
+            <h2>지출 결제 구성</h2>
+            <span className="hint-text">총 {formatWon(totalExpense)}</span>
+          </div>
+          <div className="separate-ratio-track">
+            {regularPct > 0 && (
+              <div className="separate-ratio-regular" style={{ width: `${regularPct}%` }} />
+            )}
+            <div className="separate-ratio-credit" style={{ width: `${creditPct}%` }} />
+          </div>
+          <div className="separate-split-grid">
+            <div className="separate-split-tile regular">
+              <span>현금·직불 ({regularPct}%)</span>
+              <strong>{formatWon(regularExpense)}</strong>
+            </div>
+            <div className="separate-split-tile credit">
+              <span>신용 ({creditPct}%)</span>
+              <strong>{formatWon(creditCardExpense)}</strong>
+            </div>
+          </div>
+        </section>
+      )}
 
       {period === 'YEARLY' && monthlyTrend.length > 0 && (
         <section className="card" aria-label="월별 지출 추이">

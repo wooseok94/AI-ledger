@@ -11,6 +11,11 @@ public record CardResponse(
 		String linkedPaymentMethod,
 		Long linkedAssetId,
 		String linkedAssetName,
+		Integer paymentDay,
+		Integer billingStartMonthOffset,
+		Integer billingStartDay,
+		Integer billingEndMonthOffset,
+		Integer billingEndDay,
 		String memo,
 		OffsetDateTime createdAt,
 		OffsetDateTime updatedAt) {
@@ -23,6 +28,11 @@ public record CardResponse(
 				card.linkedPaymentMethod(),
 				card.getLinkedAssetId(),
 				linkedAssetName,
+				card.getPaymentDay(),
+				card.getBillingStartMonthOffset(),
+				card.getBillingStartDay(),
+				card.getBillingEndMonthOffset(),
+				card.getBillingEndDay(),
 				card.getMemo(),
 				card.getCreatedAt(),
 				card.getUpdatedAt());
