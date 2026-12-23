@@ -11,10 +11,17 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.ailedger.asset.repository.AssetBalanceHistoryRepository;
+import com.ailedger.asset.repository.AssetRepository;
+import com.ailedger.auth.repository.RefreshTokenRepository;
+import com.ailedger.auth.repository.UserRepository;
+import com.ailedger.book.repository.LedgerBookMemberRepository;
+import com.ailedger.book.repository.LedgerBookRepository;
 import com.ailedger.ledger.ai.LedgerParser;
 import com.ailedger.ledger.domain.TransactionType;
 import com.ailedger.ledger.dto.ParsedLedgerEntry;
 import com.ailedger.ledger.repository.LedgerEntryRepository;
+import com.ailedger.support.TestAuthHelper;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,14 +46,43 @@ class LedgerControllerTest {
 	private LedgerEntryRepository ledgerEntryRepository;
 
 	@Autowired
+	private AssetBalanceHistoryRepository balanceHistoryRepository;
+
+	@Autowired
+	private AssetRepository assetRepository;
+
+	@Autowired
+	private LedgerBookMemberRepository memberRepository;
+
+	@Autowired
+	private LedgerBookRepository bookRepository;
+
+	@Autowired
+	private RefreshTokenRepository refreshTokenRepository;
+
+	@Autowired
+	private UserRepository userRepository;
+
+	@Autowired
 	private ObjectMapper objectMapper;
 
 	@MockitoBean
 	private LedgerParser ledgerParser;
 
+	private String authHeader;
+
 	@BeforeEach
-	void setUp() {
+	void setUp() throws Exception {
 		ledgerEntryRepository.deleteAll();
+		balanceHistoryRepository.deleteAll();
+		assetRepository.deleteAll();
+		memberRepository.deleteAll();
+		bookRepository.deleteAll();
+		refreshTokenRepository.deleteAll();
+		userRepository.deleteAll();
+
+		authHeader = TestAuthHelper.signup(
+				mockMvc, objectMapper, "ledger@test.com", "pass1234", "테스터", null).bearer();
 	}
 
 	@Test
@@ -71,6 +107,7 @@ class LedgerControllerTest {
 								null)));
 
 		mockMvc.perform(post("/api/ledger/parse")
+						.header("Authorization", authHeader)
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
 								{
@@ -89,6 +126,7 @@ class LedgerControllerTest {
 	@Test
 	void parseNaturalLanguage_rejectsBlankMessage() throws Exception {
 		mockMvc.perform(post("/api/ledger/parse")
+						.header("Authorization", authHeader)
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
 								{ "message": "   " }
@@ -100,6 +138,7 @@ class LedgerControllerTest {
 	@Test
 	void crudAndMonthlySummaryFlow() throws Exception {
 		String createResponse = mockMvc.perform(post("/api/ledger/entries")
+						.header("Authorization", authHeader)
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
 								{
@@ -135,12 +174,16 @@ class LedgerControllerTest {
 		JsonNode createdArray = objectMapper.readTree(createResponse);
 		long firstId = createdArray.get(0).get("id").asLong();
 
-		mockMvc.perform(get("/api/ledger/entries").param("year", "2026").param("month", "12"))
+		mockMvc.perform(get("/api/ledger/entries")
+						.header("Authorization", authHeader)
+						.param("year", "2026")
+						.param("month", "12"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$", hasSize(2)))
 				.andExpect(jsonPath("$[0].item").value("김치찌개"));
 
 		mockMvc.perform(patch("/api/ledger/entries/{id}", firstId)
+						.header("Authorization", authHeader)
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
 								{
@@ -152,7 +195,10 @@ class LedgerControllerTest {
 				.andExpect(jsonPath("$.amount").value(13500))
 				.andExpect(jsonPath("$.memo").value("사리 추가"));
 
-		mockMvc.perform(get("/api/ledger/summary").param("year", "2026").param("month", "12"))
+		mockMvc.perform(get("/api/ledger/summary")
+						.header("Authorization", authHeader)
+						.param("year", "2026")
+						.param("month", "12"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.totalIncome").value(3000000))
 				.andExpect(jsonPath("$.totalExpense").value(13500))
@@ -160,10 +206,12 @@ class LedgerControllerTest {
 				.andExpect(jsonPath("$.expenseByCategory[0].category").value("식비"))
 				.andExpect(jsonPath("$.expenseByCategory[0].totalAmount").value(13500));
 
-		mockMvc.perform(delete("/api/ledger/entries/{id}", firstId))
+		mockMvc.perform(delete("/api/ledger/entries/{id}", firstId)
+						.header("Authorization", authHeader))
 				.andExpect(status().isNoContent());
 
-		mockMvc.perform(delete("/api/ledger/entries/{id}", firstId))
+		mockMvc.perform(delete("/api/ledger/entries/{id}", firstId)
+						.header("Authorization", authHeader))
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.code").value("NOT_FOUND"));
 	}
@@ -171,6 +219,7 @@ class LedgerControllerTest {
 	@Test
 	void dailyAndYearlySummaryQueries() throws Exception {
 		mockMvc.perform(post("/api/ledger/entries")
+						.header("Authorization", authHeader)
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
 								{
@@ -197,6 +246,7 @@ class LedgerControllerTest {
 				.andExpect(status().isCreated());
 
 		mockMvc.perform(get("/api/ledger/summary")
+						.header("Authorization", authHeader)
 						.param("period", "DAILY")
 						.param("date", "2026-12-22"))
 				.andExpect(status().isOk())
@@ -205,6 +255,7 @@ class LedgerControllerTest {
 				.andExpect(jsonPath("$.entryCount").value(1));
 
 		mockMvc.perform(get("/api/ledger/summary")
+						.header("Authorization", authHeader)
 						.param("period", "WEEKLY")
 						.param("date", "2026-12-22"))
 				.andExpect(status().isOk())
@@ -215,6 +266,7 @@ class LedgerControllerTest {
 				.andExpect(jsonPath("$.entryCount").value(1));
 
 		mockMvc.perform(get("/api/ledger/summary")
+						.header("Authorization", authHeader)
 						.param("period", "YEARLY")
 						.param("year", "2026"))
 				.andExpect(status().isOk())

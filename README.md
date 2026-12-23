@@ -29,13 +29,26 @@ AI-ledger/
 
 | 영역 | 기술 |
 | :--- | :--- |
-| **Backend** | Java 21, Spring Boot, Gradle, Spring Data JPA, Validation |
+| **Backend** | Java 21, Spring Boot, Spring Security, JWT (HS256), Gradle, Spring Data JPA, Validation |
 | **Database** | PostgreSQL 17 (Docker 볼륨 / k8s PVC), H2 (로컬 개발) |
 | **LLM** | Google Gemini API (`gemini-3.5-flash-lite`) |
 | **Frontend** | React, TypeScript, Vite (PWA), Nginx |
 | **Infra / CI** | Docker, Docker Compose, Kubernetes (`k8s/` + Kustomize), GitHub Actions |
 
 ## 버전 히스토리 (Changelog)
+
+### `v0.16.0` *(2026-12-24)*
+- **Spring Security + JWT 인증 시스템 (`/api/auth/*`)**:
+  - `BCrypt` 비밀번호 해싱, Stateless HS256 Access Token(1시간) + DB 저장 회전식 Refresh Token(30일, 로그아웃 시 즉시 폐기)
+  - 프론트엔드 로그인/회원가입 화면(`AuthView`) 및 `401` 만료 시 Refresh Token 자동 재발급 재시도
+  - 로컬 개발(H2 + `DataSeeder`) 환경에서만 노출되는 데모 계정(`demo@ailedger.com`) 원클릭 체험 버튼 (`demoAccountAvailable`)
+- **공유 가계부(`LedgerBook`) & 8자리 초대 코드 (`/api/books/*`)**:
+  - 회원가입 시 기본 가계부 자동 생성 또는 초대 코드로 가족·파트너 공유 가계부 즉시 합류
+  - `더보기 → 공유 가계부`에서 초대 코드 복사·재발급, 참여 멤버(`방장`/`멤버`) 확인, 이름 변경, 새 가계부 생성 및 실시간 가계부 전환 지원
+- **가계부 단위 데이터 격리(`bookId`) & 작성자 배지**:
+  - 거래 내역·자산·카드·예산·카테고리 예산·월 자동 이월 로그 전체를 `book_id` 기준으로 완전 격리
+  - `LedgerEntry`에 `createdByUserId`·`createdByName`을 기록하고, 2명 이상 참여 중인 공유 가계부에서 거래 내역에 작성자 배지 표시
+- **Docker / Kubernetes `JWT_SECRET` 환경변수 연동**: `.env.example`, `docker-compose.yml`, `k8s/secret.example.yaml`, `k8s/backend.yaml` 반영
 
 ### `v0.15.0` *(2026-12-23)*
 - **Kubernetes (`k8s/`) 매니페스트 및 Kustomize 배포 구성**:
@@ -164,7 +177,10 @@ AI-ledger/
 
 | Method | Path | 설명 |
 | :--- | :--- | :--- |
-| `GET` | `/api/health` | 서버 상태 및 Gemini 설정 확인 |
+| `GET` | `/api/health` | 서버 상태, DB 엔진, 데모 계정 여부 및 Gemini 설정 확인 *(공개)* |
+| `POST` | `/api/auth/signup`, `/login`, `/refresh`, `/logout` | 회원가입(초대 코드 선택), 로그인, 토큰 회전 재발급, 로그아웃 |
+| `GET` | `/api/auth/me` | 현재 로그인 사용자 프로필 및 소속 공유 가계부 목록 조회 |
+| `GET` / `POST` / `PATCH` | `/api/books`, `/api/books/join`, `/api/books/{id}/activate` | 공유 가계부 조회·생성·초대 코드 참여·전환·이름 변경·초대 코드 재발급 |
 | `POST` | `/api/ledger/parse` | 자연어 문장 → 구조화된 거래 항목 후보 파싱 (Gemini API) |
 | `POST` | `/api/ledger/entries` | 거래 항목 단건/다건 저장 |
 | `GET` | `/api/ledger/entries?period=DAILY\|WEEKLY\|MONTHLY\|YEARLY` | 일별/주별/월별/년별 거래 내역 조회 |

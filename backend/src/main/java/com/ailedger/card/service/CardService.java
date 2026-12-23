@@ -4,6 +4,7 @@ import com.ailedger.asset.domain.Asset;
 import com.ailedger.asset.domain.AssetBalanceHistory;
 import com.ailedger.asset.repository.AssetBalanceHistoryRepository;
 import com.ailedger.asset.repository.AssetRepository;
+import com.ailedger.auth.security.CurrentUserContext;
 import com.ailedger.card.domain.Card;
 import com.ailedger.card.domain.CardType;
 import com.ailedger.card.domain.CreditCardPayment;
@@ -39,24 +40,28 @@ public class CardService {
 	private final AssetBalanceHistoryRepository balanceHistoryRepository;
 	private final LedgerEntryRepository ledgerEntryRepository;
 	private final CreditCardPaymentRepository paymentRepository;
+	private final CurrentUserContext currentUserContext;
 
 	public CardService(
 			CardRepository cardRepository,
 			AssetRepository assetRepository,
 			AssetBalanceHistoryRepository balanceHistoryRepository,
 			LedgerEntryRepository ledgerEntryRepository,
-			CreditCardPaymentRepository paymentRepository) {
+			CreditCardPaymentRepository paymentRepository,
+			CurrentUserContext currentUserContext) {
 		this.cardRepository = cardRepository;
 		this.assetRepository = assetRepository;
 		this.balanceHistoryRepository = balanceHistoryRepository;
 		this.ledgerEntryRepository = ledgerEntryRepository;
 		this.paymentRepository = paymentRepository;
+		this.currentUserContext = currentUserContext;
 	}
 
 	public List<CardResponse> getAll() {
-		Map<Long, String> assetNames = assetRepository.findAll().stream()
+		Long bookId = currentUserContext.requireActiveBookId();
+		Map<Long, String> assetNames = assetRepository.findByBookIdOrderByBalanceDescIdAsc(bookId).stream()
 				.collect(Collectors.toMap(Asset::getId, Asset::getName));
-		return cardRepository.findAllByOrderByTypeAscIdAsc().stream()
+		return cardRepository.findByBookIdOrderByTypeAscIdAsc(bookId).stream()
 				.map(card -> CardResponse.from(
 						card,
 						card.getLinkedAssetId() != null ? assetNames.get(card.getLinkedAssetId()) : null))
@@ -65,12 +70,14 @@ public class CardService {
 
 	@Transactional
 	public CardResponse create(CreateCardRequest request) {
-		String linkedAssetName = resolveLinkedAssetName(request.linkedAssetId());
+		Long bookId = currentUserContext.requireActiveBookId();
+		String linkedAssetName = resolveLinkedAssetName(bookId, request.linkedAssetId());
 		if (request.type() == CardType.CREDIT && request.paymentDay() == null) {
 			throw new IllegalArgumentException("신용카드는 결제일(1~31일)을 입력해야 합니다.");
 		}
 		String memo = request.memo() != null && !request.memo().isBlank() ? request.memo().trim() : null;
 		Card saved = cardRepository.save(new Card(
+				bookId,
 				request.type(),
 				request.name().trim(),
 				request.linkedAssetId(),
@@ -85,11 +92,12 @@ public class CardService {
 
 	@Transactional
 	public CardResponse update(Long id, UpdateCardRequest request) {
-		Card card = cardRepository.findById(id)
+		Long bookId = currentUserContext.requireActiveBookId();
+		Card card = cardRepository.findByIdAndBookId(id, bookId)
 				.orElseThrow(() -> new ResourceNotFoundException("카드를 찾을 수 없습니다. id=" + id));
 
 		if (request.linkedAssetId() != null) {
-			resolveLinkedAssetName(request.linkedAssetId());
+			resolveLinkedAssetName(bookId, request.linkedAssetId());
 		}
 
 		card.update(
@@ -107,41 +115,43 @@ public class CardService {
 			throw new IllegalArgumentException("결제 계좌를 선택해 주세요.");
 		}
 
-		String linkedAssetName = resolveLinkedAssetName(card.getLinkedAssetId());
+		String linkedAssetName = resolveLinkedAssetName(bookId, card.getLinkedAssetId());
 		return CardResponse.from(card, linkedAssetName);
 	}
 
 	@Transactional
 	public void delete(Long id) {
-		if (!cardRepository.existsById(id)) {
-			throw new ResourceNotFoundException("카드를 찾을 수 없습니다. id=" + id);
-		}
-		paymentRepository.deleteByCardId(id);
-		cardRepository.deleteById(id);
+		Long bookId = currentUserContext.requireActiveBookId();
+		Card card = cardRepository.findByIdAndBookId(id, bookId)
+				.orElseThrow(() -> new ResourceNotFoundException("카드를 찾을 수 없습니다. id=" + id));
+		paymentRepository.deleteByCardId(card.getId());
+		cardRepository.delete(card);
 	}
 
 	public List<CreditCardBillResponse> getMonthlyBills(Integer year, Integer month) {
+		Long bookId = currentUserContext.requireActiveBookId();
 		LocalDate today = LocalDate.now(KOREA_ZONE);
 		YearMonth targetYm = YearMonth.of(
 				year != null ? year : today.getYear(),
 				month != null ? month : today.getMonthValue());
 		String billingMonthKey = targetYm.toString();
 
-		Map<Long, String> assetNames = assetRepository.findAll().stream()
+		Map<Long, String> assetNames = assetRepository.findByBookIdOrderByBalanceDescIdAsc(bookId).stream()
 				.collect(Collectors.toMap(Asset::getId, Asset::getName));
 		Map<Long, CreditCardPayment> paidMap = paymentRepository.findByBillingMonth(billingMonthKey)
 				.stream()
 				.collect(Collectors.toMap(CreditCardPayment::getCardId, p -> p));
 
-		return cardRepository.findAllByOrderByTypeAscIdAsc().stream()
+		return cardRepository.findByBookIdOrderByTypeAscIdAsc(bookId).stream()
 				.filter(card -> card.getType() == CardType.CREDIT)
-				.map(card -> buildBillResponse(card, targetYm, assetNames, paidMap.get(card.getId())))
+				.map(card -> buildBillResponse(bookId, card, targetYm, assetNames, paidMap.get(card.getId())))
 				.toList();
 	}
 
 	@Transactional
 	public CreditCardBillResponse payBill(Long cardId, PayCreditCardBillRequest request) {
-		Card card = cardRepository.findById(cardId)
+		Long bookId = currentUserContext.requireActiveBookId();
+		Card card = cardRepository.findByIdAndBookId(cardId, bookId)
 				.orElseThrow(() -> new ResourceNotFoundException("카드를 찾을 수 없습니다. id=" + cardId));
 		if (card.getType() != CardType.CREDIT) {
 			throw new IllegalArgumentException("신용카드만 대금 납부를 진행할 수 있습니다.");
@@ -158,12 +168,12 @@ public class CardService {
 					targetYm.getMonthValue() + "월 카드대금은 이미 납부 완료되었습니다.");
 		}
 
-		Asset asset = assetRepository.findById(card.getLinkedAssetId())
+		Asset asset = assetRepository.findByIdAndBookId(card.getLinkedAssetId(), bookId)
 				.orElseThrow(() -> new ResourceNotFoundException(
 						"결제 계좌 자산을 찾을 수 없습니다. id=" + card.getLinkedAssetId()));
 
 		UsageRange range = computeUsageRange(card, targetYm);
-		long billedAmount = calculateBilledAmount(card, range.start(), range.end());
+		long billedAmount = calculateBilledAmount(bookId, card, range.start(), range.end());
 		KoreanBusinessDayUtil.PaymentDateResult payDate = KoreanBusinessDayUtil.resolvePaymentDate(
 				targetYm, card.getPaymentDay() != null ? card.getPaymentDay() : 14);
 
@@ -188,6 +198,7 @@ public class CardService {
 				payDate.adjustedDate()));
 
 		return buildBillResponse(
+				bookId,
 				card,
 				targetYm,
 				Map.of(asset.getId(), asset.getName()),
@@ -195,6 +206,7 @@ public class CardService {
 	}
 
 	private CreditCardBillResponse buildBillResponse(
+			Long bookId,
 			Card card,
 			YearMonth targetYm,
 			Map<Long, String> assetNames,
@@ -202,7 +214,7 @@ public class CardService {
 		UsageRange range = computeUsageRange(card, targetYm);
 		long billedAmount = payment != null
 				? payment.getBilledAmount()
-				: calculateBilledAmount(card, range.start(), range.end());
+				: calculateBilledAmount(bookId, card, range.start(), range.end());
 		int payDay = card.getPaymentDay() != null ? card.getPaymentDay() : 14;
 		KoreanBusinessDayUtil.PaymentDateResult payDate = KoreanBusinessDayUtil.resolvePaymentDate(targetYm, payDay);
 
@@ -243,10 +255,10 @@ public class CardService {
 		return new UsageRange(start, end);
 	}
 
-	private long calculateBilledAmount(Card card, LocalDate start, LocalDate end) {
+	private long calculateBilledAmount(Long bookId, Card card, LocalDate start, LocalDate end) {
 		String linkedMethod = card.linkedPaymentMethod();
 		return ledgerEntryRepository
-				.findByTransactionDateBetweenOrderByTransactionDateDescIdDesc(start, end)
+				.findByBookIdAndTransactionDateBetweenOrderByTransactionDateDescIdDesc(bookId, start, end)
 				.stream()
 				.filter(e -> e.getType() == TransactionType.EXPENSE)
 				.filter(e -> linkedMethod.equals(e.getPaymentMethod()))
@@ -266,11 +278,11 @@ public class CardService {
 		return base;
 	}
 
-	private String resolveLinkedAssetName(Long assetId) {
+	private String resolveLinkedAssetName(Long bookId, Long assetId) {
 		if (assetId == null) {
 			throw new IllegalArgumentException("결제 계좌는 필수입니다.");
 		}
-		Optional<Asset> found = assetRepository.findById(assetId);
+		Optional<Asset> found = assetRepository.findByIdAndBookId(assetId, bookId);
 		return found.map(Asset::getName)
 				.orElseThrow(() -> new ResourceNotFoundException("연결할 자산을 찾을 수 없습니다. id=" + assetId));
 	}

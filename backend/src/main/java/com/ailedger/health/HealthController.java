@@ -7,6 +7,7 @@ import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import javax.sql.DataSource;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -18,14 +19,17 @@ public class HealthController {
 	private final GeminiProperties geminiProperties;
 	private final GeminiUsageTracker usageTracker;
 	private final DataSource dataSource;
+	private final boolean seedDummyData;
 
 	public HealthController(
 			GeminiProperties geminiProperties,
 			GeminiUsageTracker usageTracker,
-			DataSource dataSource) {
+			DataSource dataSource,
+			@Value("${app.seed-dummy-data:false}") boolean seedDummyData) {
 		this.geminiProperties = geminiProperties;
 		this.usageTracker = usageTracker;
 		this.dataSource = dataSource;
+		this.seedDummyData = seedDummyData;
 	}
 
 	@GetMapping
@@ -35,6 +39,7 @@ public class HealthController {
 		response.put("status", "UP");
 		response.put("service", "ai-ledger-backend");
 		response.put("database", detectDatabaseProduct());
+		response.put("demoAccountAvailable", seedDummyData);
 		response.put("geminiModel", geminiProperties.model());
 		response.put("geminiConfigured", geminiProperties.isConfigured());
 		response.put("dailyUsed", usage.dailyUsed());

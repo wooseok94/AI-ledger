@@ -14,6 +14,7 @@ export type EntryTypeFilter = 'ALL' | TransactionType;
 interface EntryListProps {
   entries: LedgerEntry[];
   loading: boolean;
+  showAuthorBadge?: boolean;
   typeFilter: EntryTypeFilter;
   categoryFilter: string | null;
   expenseCategories: string[];
@@ -30,6 +31,7 @@ interface EntryListProps {
 export function EntryList({
   entries,
   loading,
+  showAuthorBadge = false,
   typeFilter,
   categoryFilter,
   expenseCategories,
@@ -328,6 +330,9 @@ export function EntryList({
                           </div>
                           <div className="entry-sub">
                             <span>{entry.paymentMethod}</span>
+                            {showAuthorBadge && entry.createdByName && (
+                              <span className="author-pill">{entry.createdByName}</span>
+                            )}
                             {entry.memo && (
                               <>
                                 <span>&middot;</span>

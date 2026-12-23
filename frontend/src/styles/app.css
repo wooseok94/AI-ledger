@@ -3732,3 +3732,318 @@ html.dark .floating-toast svg {
   background: var(--expense-soft);
   color: var(--expense);
 }
+
+/* v0.16.0 Auth screen, shared ledger books, author badge */
+.auth-shell {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+  background: var(--bg);
+}
+
+.auth-loading {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 420px;
+  padding: 1.75rem 1.5rem;
+  border-radius: 22px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-md);
+}
+
+.auth-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.35rem;
+  margin-bottom: 1.35rem;
+}
+
+.auth-brand-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 16px;
+  margin-bottom: 0.25rem;
+}
+
+.auth-brand h1 {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.auth-brand p {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  margin-top: 1rem;
+}
+
+.auth-submit-btn {
+  width: 100%;
+  justify-content: center;
+  padding: 0.78rem 1rem;
+  margin-top: 0.25rem;
+}
+
+.auth-demo-box {
+  margin-top: 1rem;
+  padding-top: 0.95rem;
+  border-top: 1px dashed var(--border);
+}
+
+.auth-demo-btn {
+  width: 100%;
+  justify-content: center;
+  font-size: 0.8rem;
+}
+
+.inner-static-icon {
+  position: absolute;
+  right: 10px;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  pointer-events: none;
+}
+
+.top-bar-book-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  cursor: pointer;
+}
+
+.top-bar-member-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.16rem;
+  padding: 0.06rem 0.38rem;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 0.66rem;
+  font-weight: 700;
+}
+
+.author-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.08rem 0.42rem;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.account-card-row {
+  display: flex;
+  align-items: center;
+  gap: 0.78rem;
+}
+
+.account-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.account-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+}
+
+.account-info strong {
+  font-size: 0.94rem;
+  font-weight: 800;
+}
+
+.account-info span {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.active-book-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.85rem;
+}
+
+.active-book-title-row strong {
+  font-size: 1.08rem;
+  font-weight: 800;
+}
+
+.inline-rename-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: 0.85rem;
+}
+
+.inline-rename-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.5rem 0.68rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.88rem;
+}
+
+.invite-code-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.82rem 0.92rem;
+  border-radius: 14px;
+  background: var(--surface-subtle);
+  border: 1px dashed var(--border-strong);
+  margin-bottom: 0.95rem;
+}
+
+.invite-label {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  margin-bottom: 0.22rem;
+}
+
+.invite-code-value {
+  font-size: 1.12rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: var(--primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.invite-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+
+.member-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.member-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.42rem;
+}
+
+.member-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.62rem 0.78rem;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+
+.member-item strong {
+  display: block;
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+.member-item span {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.role-badge {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.16rem 0.5rem;
+  border-radius: 999px;
+}
+
+.role-badge.owner {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.role-badge.member {
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+}
+
+.book-switch-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.48rem;
+}
+
+.book-switch-sub {
+  display: block;
+  margin-top: 0.14rem;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.inline-book-form {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.inline-book-form .flex-1 {
+  flex: 1;
+  min-width: 0;
+}
+
+.inline-book-form > input {
+  padding: 0.56rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.88rem;
+}

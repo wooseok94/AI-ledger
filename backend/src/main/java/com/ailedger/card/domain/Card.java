@@ -20,6 +20,9 @@ public class Card {
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
 
+	@Column(name = "book_id", nullable = false)
+	private Long bookId;
+
 	@Enumerated(EnumType.STRING)
 	@Column(nullable = false, length = 16)
 	private CardType type;
@@ -30,23 +33,18 @@ public class Card {
 	@Column
 	private Long linkedAssetId;
 
-	/** Day of month (1-31) when credit card bill is due; null for CHECK cards. */
 	@Column
 	private Integer paymentDay;
 
-	/** Billing usage start month offset relative to payment month (-2 = two months ago, -1 = previous month). */
 	@Column
 	private Integer billingStartMonthOffset;
 
-	/** Billing usage start day (1-31). */
 	@Column
 	private Integer billingStartDay;
 
-	/** Billing usage end month offset relative to payment month (-1 = previous month, 0 = same month). */
 	@Column
 	private Integer billingEndMonthOffset;
 
-	/** Billing usage end day (0 = end of month, or 1-31). */
 	@Column
 	private Integer billingEndDay;
 
@@ -63,6 +61,7 @@ public class Card {
 	}
 
 	public Card(
+			Long bookId,
 			CardType type,
 			String name,
 			Long linkedAssetId,
@@ -72,6 +71,7 @@ public class Card {
 			Integer billingEndMonthOffset,
 			Integer billingEndDay,
 			String memo) {
+		this.bookId = bookId;
 		this.type = type;
 		this.name = name;
 		this.linkedAssetId = linkedAssetId;
@@ -85,8 +85,8 @@ public class Card {
 		this.memo = memo;
 	}
 
-	public Card(CardType type, String name, Long linkedAssetId, String memo) {
-		this(type, name, linkedAssetId, null, null, null, null, null, memo);
+	public Card(Long bookId, CardType type, String name, Long linkedAssetId, String memo) {
+		this(bookId, type, name, linkedAssetId, null, null, null, null, null, memo);
 	}
 
 	@PrePersist
@@ -167,6 +167,10 @@ public class Card {
 
 	public Long getId() {
 		return id;
+	}
+
+	public Long getBookId() {
+		return bookId;
 	}
 
 	public CardType getType() {

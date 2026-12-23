@@ -8,14 +8,18 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface CategoryBudgetRepository extends JpaRepository<CategoryBudget, Long> {
 
-	Optional<CategoryBudget> findByPeriodAndPeriodKeyAndCategory(
+	Optional<CategoryBudget> findByBookIdAndPeriodAndPeriodKeyAndCategory(
+			Long bookId,
 			StatsPeriod period,
 			String periodKey,
 			String category);
 
-	List<CategoryBudget> findByPeriodAndPeriodKeyOrderByAmountDescCategoryAsc(
+	List<CategoryBudget> findByBookIdAndPeriodAndPeriodKeyOrderByAmountDescCategoryAsc(
+			Long bookId,
 			StatsPeriod period,
 			String periodKey);
 
-	List<CategoryBudget> findAllByOrderByPeriodAscPeriodKeyAscCategoryAsc();
+	List<CategoryBudget> findByBookIdOrderByPeriodAscPeriodKeyAscCategoryAsc(Long bookId);
+
+	void deleteByBookId(Long bookId);
 }

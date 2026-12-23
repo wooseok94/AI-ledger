@@ -7,9 +7,15 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.ailedger.asset.repository.AssetRepository;
+import com.ailedger.auth.repository.RefreshTokenRepository;
+import com.ailedger.auth.repository.UserRepository;
+import com.ailedger.book.repository.LedgerBookMemberRepository;
+import com.ailedger.book.repository.LedgerBookRepository;
 import com.ailedger.budget.repository.BudgetRepository;
 import com.ailedger.budget.repository.BudgetRolloverLogRepository;
 import com.ailedger.budget.repository.CategoryBudgetRepository;
+import com.ailedger.support.TestAuthHelper;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,6 +25,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -26,6 +33,9 @@ class BudgetControllerTest {
 
 	@Autowired
 	private MockMvc mockMvc;
+
+	@Autowired
+	private ObjectMapper objectMapper;
 
 	@Autowired
 	private BudgetRepository budgetRepository;
@@ -36,11 +46,36 @@ class BudgetControllerTest {
 	@Autowired
 	private BudgetRolloverLogRepository rolloverLogRepository;
 
+	@Autowired
+	private AssetRepository assetRepository;
+
+	@Autowired
+	private LedgerBookMemberRepository memberRepository;
+
+	@Autowired
+	private LedgerBookRepository bookRepository;
+
+	@Autowired
+	private RefreshTokenRepository refreshTokenRepository;
+
+	@Autowired
+	private UserRepository userRepository;
+
+	private String authHeader;
+
 	@BeforeEach
-	void setUp() {
+	void setUp() throws Exception {
 		rolloverLogRepository.deleteAll();
 		categoryBudgetRepository.deleteAll();
 		budgetRepository.deleteAll();
+		assetRepository.deleteAll();
+		memberRepository.deleteAll();
+		bookRepository.deleteAll();
+		refreshTokenRepository.deleteAll();
+		userRepository.deleteAll();
+
+		authHeader = TestAuthHelper.signup(
+				mockMvc, objectMapper, "budget@test.com", "pass1234", "테스터", null).bearer();
 	}
 
 	@Test
@@ -48,8 +83,8 @@ class BudgetControllerTest {
 		YearMonth currentYm = YearMonth.now(ZoneId.of("Asia/Seoul"));
 		YearMonth prevYm = currentYm.minusMonths(1);
 
-		// Register previous month's total + category budgets
 		mockMvc.perform(put("/api/budgets")
+						.header("Authorization", authHeader)
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
 								{
@@ -62,6 +97,7 @@ class BudgetControllerTest {
 				.andExpect(jsonPath("$.amount").value(1500000));
 
 		mockMvc.perform(put("/api/budgets/categories/batch")
+						.header("Authorization", authHeader)
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
 								{
@@ -74,14 +110,16 @@ class BudgetControllerTest {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$", hasSize(2)));
 
-		// Reading budgets automatically rolls over previous month into current month (total + categories)
-		mockMvc.perform(get("/api/budgets").param("period", "MONTHLY"))
+		mockMvc.perform(get("/api/budgets")
+						.header("Authorization", authHeader)
+						.param("period", "MONTHLY"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$", hasSize(2)))
 				.andExpect(jsonPath("$[1].periodKey").value(currentYm.toString()))
 				.andExpect(jsonPath("$[1].amount").value(1500000));
 
 		mockMvc.perform(get("/api/budgets/categories")
+						.header("Authorization", authHeader)
 						.param("period", "MONTHLY")
 						.param("periodKey", currentYm.toString()))
 				.andExpect(status().isOk())
@@ -89,8 +127,8 @@ class BudgetControllerTest {
 				.andExpect(jsonPath("$[0].category").value("식비"))
 				.andExpect(jsonPath("$[0].amount").value(450000));
 
-		// Batch upsert weekly + daily
 		mockMvc.perform(put("/api/budgets/batch")
+						.header("Authorization", authHeader)
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
 								{
@@ -104,12 +142,14 @@ class BudgetControllerTest {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$", hasSize(3)));
 
-		mockMvc.perform(get("/api/budgets").param("period", "DAILY"))
+		mockMvc.perform(get("/api/budgets")
+						.header("Authorization", authHeader)
+						.param("period", "DAILY"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$", hasSize(2)));
 
-		// Clearing current month budget must NOT re-trigger auto-rollover
 		mockMvc.perform(put("/api/budgets")
+						.header("Authorization", authHeader)
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
 								{
@@ -121,20 +161,21 @@ class BudgetControllerTest {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.amount").value(0));
 
-		mockMvc.perform(get("/api/budgets").param("period", "MONTHLY"))
+		mockMvc.perform(get("/api/budgets")
+						.header("Authorization", authHeader)
+						.param("period", "MONTHLY"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$", hasSize(1)))
 				.andExpect(jsonPath("$[0].periodKey").value(prevYm.toString()));
 
-		// Deleting all budgets clears budgets, category budgets, and rollover logs
-		mockMvc.perform(delete("/api/budgets/all"))
+		mockMvc.perform(delete("/api/budgets/all").header("Authorization", authHeader))
 				.andExpect(status().isNoContent());
 
-		mockMvc.perform(get("/api/budgets"))
+		mockMvc.perform(get("/api/budgets").header("Authorization", authHeader))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$", hasSize(0)));
 
-		mockMvc.perform(get("/api/budgets/categories"))
+		mockMvc.perform(get("/api/budgets/categories").header("Authorization", authHeader))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$", hasSize(0)));
 	}

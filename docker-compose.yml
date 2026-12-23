@@ -35,6 +35,7 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
       GEMINI_DAILY_LIMIT: ${GEMINI_DAILY_LIMIT:-1500}
+      JWT_SECRET: ${JWT_SECRET:-ai-ledger-dev-only-jwt-secret-key-please-override-in-production-2026}
       SEED_DUMMY_DATA: ${SEED_DUMMY_DATA:-false}
       TZ: Asia/Seoul
     ports:

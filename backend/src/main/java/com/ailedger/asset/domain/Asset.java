@@ -20,6 +20,9 @@ public class Asset {
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
 
+	@Column(name = "book_id", nullable = false)
+	private Long bookId;
+
 	@Enumerated(EnumType.STRING)
 	@Column(nullable = false, length = 20)
 	private AssetType type;
@@ -45,7 +48,8 @@ public class Asset {
 	protected Asset() {
 	}
 
-	public Asset(AssetType type, String name, Long balance, boolean includedInTotal, String memo) {
+	public Asset(Long bookId, AssetType type, String name, Long balance, boolean includedInTotal, String memo) {
+		this.bookId = bookId;
 		this.type = type;
 		this.name = name;
 		this.balance = balance;
@@ -98,6 +102,10 @@ public class Asset {
 
 	public Long getId() {
 		return id;
+	}
+
+	public Long getBookId() {
+		return bookId;
 	}
 
 	public AssetType getType() {

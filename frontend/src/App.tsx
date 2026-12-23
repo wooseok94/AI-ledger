@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, CheckCircle2, Wallet } from 'lucide-react';
-import { ledgerApi, type PeriodQuery } from './api/ledgerApi';
+import { AlertCircle, CheckCircle2, Users, Wallet } from 'lucide-react';
+import { ledgerApi, setAuthExpiredHandler, type PeriodQuery } from './api/ledgerApi';
 import { AssetsView } from './components/AssetsView';
+import { AuthView } from './components/AuthView';
 import { BottomNav } from './components/BottomNav';
 import { BudgetView } from './components/BudgetView';
 import { EntryList, type EntryTypeFilter } from './components/EntryList';
@@ -23,14 +24,18 @@ import type {
   CreditCardBill,
   HealthStatus,
   InputHistoryItem,
+  LedgerBook,
   LedgerEntry,
   LedgerSummary,
+  LoginPayload,
   MoreSection,
+  SignupPayload,
   StatsPeriod,
   TransactionType,
   UpdateAssetPayload,
   UpdateCardPayload,
   UpdateLedgerEntryPayload,
+  UserProfile,
 } from './types/ledger';
 import {
   budgetsToMap,
@@ -40,10 +45,13 @@ import {
 } from './utils/budget';
 import { getTodayIso, getWeekBounds, shiftIsoDate } from './utils/format';
 import {
+  clearAuthTokens,
   EMPTY_DRAFT,
+  loadAuthTokens,
   loadComposerDraft,
   loadInputHistory,
   loadSettings,
+  saveAuthTokens,
   saveComposerDraft,
   saveInputHistory,
   saveSettings,
@@ -54,6 +62,10 @@ export default function App() {
   const [todayYear, todayMonth] = todayIso.split('-').map(Number);
 
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
+  const [authUser, setAuthUser] = useState<UserProfile | null>(null);
+  const [books, setBooks] = useState<LedgerBook[]>([]);
+  const [authChecking, setAuthChecking] = useState(true);
+
   const [activeTab, setActiveTab] = useState<ActiveTab>('stats');
   const [moreSection, setMoreSection] = useState<MoreSection>('menu');
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -86,6 +98,11 @@ export default function App() {
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const activeBook = useMemo(
+    () => books.find((b) => b.active) ?? books[0] ?? null,
+    [books]
+  );
 
   const hasDraft =
     composerDraft.message.trim().length > 0 ||
@@ -207,14 +224,176 @@ export default function App() {
     }
   }, [buildCurrentQuery]);
 
-  useEffect(() => {
-    void refreshHealth();
-    void loadAssetsCardsBudgets();
-  }, [refreshHealth, loadAssetsCardsBudgets]);
+  const resetSignedOutState = useCallback(() => {
+    setAuthUser(null);
+    setBooks([]);
+    setAssetOverview(null);
+    setCards([]);
+    setCreditCardBills([]);
+    setBudgetMap({});
+    setCategoryBudgetMap({});
+    setEntries([]);
+    setSummary(null);
+    setSheetOpen(false);
+    setActiveTab('stats');
+    setMoreSection('menu');
+  }, []);
 
   useEffect(() => {
+    setAuthExpiredHandler(() => {
+      resetSignedOutState();
+      setErrorMessage('세션이 만료되어 로그아웃되었습니다. 다시 로그인해 주세요.');
+    });
+    return () => setAuthExpiredHandler(null);
+  }, [resetSignedOutState]);
+
+  useEffect(() => {
+    void refreshHealth();
+    const tokens = loadAuthTokens();
+    if (!tokens?.accessToken) {
+      setAuthChecking(false);
+      return;
+    }
+    ledgerApi
+      .me()
+      .then((res) => {
+        setAuthUser(res.user);
+        setBooks(res.books);
+      })
+      .catch(() => {
+        clearAuthTokens();
+        resetSignedOutState();
+      })
+      .finally(() => {
+        setAuthChecking(false);
+      });
+  }, [refreshHealth, resetSignedOutState]);
+
+  useEffect(() => {
+    if (!authUser) return;
+    void loadAssetsCardsBudgets();
+  }, [authUser, authUser?.activeBookId, loadAssetsCardsBudgets]);
+
+  useEffect(() => {
+    if (!authUser) return;
     void loadPeriodData();
-  }, [loadPeriodData]);
+  }, [authUser, authUser?.activeBookId, loadPeriodData]);
+
+  async function handleLogin(payload: LoginPayload): Promise<string | null> {
+    setErrorMessage(null);
+    try {
+      const res = await ledgerApi.login(payload);
+      saveAuthTokens({ accessToken: res.accessToken, refreshToken: res.refreshToken });
+      setAuthUser(res.user);
+      setBooks(res.books);
+      showToast(`${res.user.name}님 환영합니다!`);
+      return null;
+    } catch (err) {
+      return err instanceof Error ? err.message : '로그인에 실패했습니다.';
+    }
+  }
+
+  async function handleSignup(payload: SignupPayload): Promise<string | null> {
+    setErrorMessage(null);
+    try {
+      const res = await ledgerApi.signup(payload);
+      saveAuthTokens({ accessToken: res.accessToken, refreshToken: res.refreshToken });
+      setAuthUser(res.user);
+      setBooks(res.books);
+      showToast(`${res.user.name}님, 가입을 환영합니다!`);
+      return null;
+    } catch (err) {
+      return err instanceof Error ? err.message : '회원가입에 실패했습니다.';
+    }
+  }
+
+  async function handleLogout(): Promise<void> {
+    const tokens = loadAuthTokens();
+    try {
+      await ledgerApi.logout(tokens?.refreshToken ?? null);
+    } catch {
+      // ignore network error on logout
+    } finally {
+      clearAuthTokens();
+      resetSignedOutState();
+      showToast('로그아웃되었습니다.');
+    }
+  }
+
+  async function syncBooksFromMe() {
+    const me = await ledgerApi.me();
+    setAuthUser(me.user);
+    setBooks(me.books);
+  }
+
+  async function handleCreateBook(name: string): Promise<boolean> {
+    setErrorMessage(null);
+    try {
+      const created = await ledgerApi.createBook(name);
+      await syncBooksFromMe();
+      await Promise.all([loadAssetsCardsBudgets(), loadPeriodData()]);
+      showToast(`"${created.name}" 가계부를 만들고 전환했습니다.`);
+      return true;
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : '가계부 생성에 실패했습니다.');
+      return false;
+    }
+  }
+
+  async function handleJoinBook(inviteCode: string): Promise<boolean> {
+    setErrorMessage(null);
+    try {
+      const joined = await ledgerApi.joinBook(inviteCode);
+      await syncBooksFromMe();
+      await Promise.all([loadAssetsCardsBudgets(), loadPeriodData()]);
+      showToast(`"${joined.name}" 공유 가계부에 참여했습니다.`);
+      return true;
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : '초대 코드 참여에 실패했습니다.');
+      return false;
+    }
+  }
+
+  async function handleActivateBook(bookId: number): Promise<boolean> {
+    setErrorMessage(null);
+    try {
+      const updated = await ledgerApi.activateBook(bookId);
+      setBooks(updated);
+      setAuthUser((prev) => (prev ? { ...prev, activeBookId: bookId } : prev));
+      const target = updated.find((b) => b.id === bookId);
+      showToast(`"${target?.name ?? '가계부'}"(으)로 전환했습니다.`);
+      return true;
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : '가계부 전환에 실패했습니다.');
+      return false;
+    }
+  }
+
+  async function handleRenameBook(bookId: number, name: string): Promise<boolean> {
+    setErrorMessage(null);
+    try {
+      const updated = await ledgerApi.renameBook(bookId, name);
+      setBooks((prev) => prev.map((b) => (b.id === bookId ? updated : b)));
+      showToast('가계부 이름을 변경했습니다.');
+      return true;
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : '이름 변경에 실패했습니다.');
+      return false;
+    }
+  }
+
+  async function handleRegenerateInvite(bookId: number): Promise<boolean> {
+    setErrorMessage(null);
+    try {
+      const updated = await ledgerApi.regenerateInvite(bookId);
+      setBooks((prev) => prev.map((b) => (b.id === bookId ? updated : b)));
+      showToast('새 초대 코드가 발급되었습니다.');
+      return true;
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : '초대 코드 재발급에 실패했습니다.');
+      return false;
+    }
+  }
 
   function openMoreSection(section: MoreSection) {
     setSheetOpen(false);
@@ -624,6 +803,24 @@ export default function App() {
     setSheetOpen(true);
   }
 
+  if (authChecking) {
+    return (
+      <div className="auth-shell">
+        <div className="auth-loading">세션을 확인하는 중...</div>
+      </div>
+    );
+  }
+
+  if (!authUser) {
+    return (
+      <AuthView
+        demoAccountAvailable={health?.demoAccountAvailable === true}
+        onLogin={handleLogin}
+        onSignup={handleSignup}
+      />
+    );
+  }
+
   return (
     <div className="app-shell">
       <header className="top-bar">
@@ -634,7 +831,15 @@ export default function App() {
             </span>
             <div>
               <h1>AI-ledger</h1>
-              <p>LLM 대화형 가계부</p>
+              <p className="top-bar-book-sub" onClick={() => openMoreSection('books')}>
+                <span>{activeBook ? activeBook.name : 'LLM 대화형 가계부'}</span>
+                {activeBook && activeBook.memberCount >= 2 && (
+                  <span className="top-bar-member-chip">
+                    <Users size={11} />
+                    {activeBook.memberCount}
+                  </span>
+                )}
+              </p>
             </div>
           </div>
 
@@ -722,6 +927,7 @@ export default function App() {
               <EntryList
                 entries={entries}
                 loading={loadingStats}
+                showAuthorBadge={(activeBook?.memberCount ?? 1) >= 2}
                 typeFilter={entryTypeFilter}
                 categoryFilter={entryCategoryFilter}
                 expenseCategories={settings.expenseCategories}
@@ -764,6 +970,8 @@ export default function App() {
         {activeTab === 'more' && (
           <SettingsView
             section={moreSection}
+            user={authUser}
+            books={books}
             settings={settings}
             paymentMethods={paymentMethods}
             cards={cards}
@@ -774,6 +982,12 @@ export default function App() {
             onChangeSection={setMoreSection}
             onSaveSettings={handleSaveSettings}
             onChangeBudgetMode={handleChangeBudgetMode}
+            onCreateBook={handleCreateBook}
+            onJoinBook={handleJoinBook}
+            onActivateBook={handleActivateBook}
+            onRenameBook={handleRenameBook}
+            onRegenerateInvite={handleRegenerateInvite}
+            onLogout={handleLogout}
             onAddCategory={handleAddCategory}
             onRemoveCategories={handleRemoveCategories}
             onCreateAsset={handleCreateAsset}

@@ -1,4 +1,4 @@
-# AI-ledger 아키텍처 & 기능 명세 (`v0.15.0`)
+# AI-ledger 아키텍처 & 기능 명세 (`v0.16.0`)
 
 ## 1. 시스템 개요
 
@@ -18,7 +18,16 @@
 
 ---
 
-## 2. 핵심 사용자 플로우 (`v0.15.0` 구현 기준)
+## 2. 핵심 사용자 플로우 (`v0.16.0` 구현 기준)
+
+### 2-0. 회원 인증 & 공유 가계부 (`v0.16.0`)
+- **JWT 인증 흐름**:
+  - 로그인/회원가입 시 Access Token(1h) + Refresh Token(30d) 발급, 이후 모든 보호 API 요청에 `Authorization: Bearer <accessToken>` 헤더 첨부
+  - Access Token 만료(`401`) 시 프론트엔드 API 클라이언트가 Refresh Token으로 자동 회전 재발급 후 실패 요청을 1회 자동 재시도
+- **공유 가계부 & 데이터 격리**:
+  - 모든 핵심 도메인(`ledger_entries`, `assets`, `cards`, `budgets`, `category_budgets`, `budget_rollover_logs`)이 `book_id` 컬럼으로 가계부별 완전 격리
+  - `더보기 → 공유 가계부`에서 8자리 초대 코드 복사·재발급, 멤버(`OWNER` 방장 / `MEMBER` 멤버) 조회, 가계부 생성·전환 가능
+  - 2인 이상 공유 가계부에서는 거래 내역 항목에 작성자(`createdByName`) 배지를 자동 표시
 
 ### 2-1. 하단 5버튼 네비게이션 (`가계부` · `자산` · `+` · `예산` · `더보기`)
 - **`가계부` 탭**:
@@ -60,10 +69,18 @@
 
 ## 3. 데이터 모델
 
+### `users`, `refresh_tokens`, `ledger_books`, `ledger_book_members` (인증 & 공유 가계부)
+- `users`: `id`, `email(UNIQUE)`, `password_hash(BCrypt)`, `name`, `active_book_id`, `created_at`, `updated_at`
+- `refresh_tokens`: `id`, `user_id`, `token(UNIQUE)`, `expires_at`, `revoked`, `created_at`
+- `ledger_books`: `id`, `name`, `invite_code(UNIQUE, 8자 영숫자)`, `created_at`, `updated_at`
+- `ledger_book_members`: `id`, `book_id`, `user_id`, `role(OWNER|MEMBER)`, `joined_at` (`(book_id, user_id)` 유니크)
+
 ### `ledger_entries` (가계부 거래 내역)
 | 컬럼 | 타입 | 설명 |
 | :--- | :--- | :--- |
 | `id` | `BIGINT (PK)` | 거래 고유 ID |
+| `book_id` | `BIGINT` | 소속 공유 가계부 ID *(모든 조회/수정/삭제 격리 기준)* |
+| `created_by_user_id` / `created_by_name` | `BIGINT` / `VARCHAR(40)` | 작성자 ID 및 표시 이름 스냅샷 *(공유 가계부 배지 표시)* |
 | `transaction_date` | `DATE` | 거래 날짜 |
 | `type` | `VARCHAR(16)` | `EXPENSE` \| `INCOME` |
 | `category` | `VARCHAR(50)` | 카테고리 |
@@ -88,11 +105,14 @@
 
 ---
 
-## 4. REST API 명세 (`v0.15.0`)
+## 4. REST API 명세 (`v0.16.0`)
 
 | Method | Path | 설명 |
 | :--- | :--- | :--- |
-| `GET` | `/api/health` | 서버 상태, 연결 DB 엔진(`H2`/`PostgreSQL`), Gemini 모델명, 일일 사용량/남은 가능량/누적 토큰 조회 |
+| `GET` | `/api/health` | 서버 상태, 연결 DB 엔진(`H2`/`PostgreSQL`), 데모 계정 활성화 여부, Gemini 모델명·사용량 조회 *(공개)* |
+| `POST` | `/api/auth/signup`, `/login`, `/refresh`, `/logout` | 회원가입(초대 코드 합류 지원), 로그인, 회전식 Refresh Token 재발급, 로그아웃 |
+| `GET` | `/api/auth/me` | 현재 로그인 사용자 정보 및 소속 가계부 목록 조회 |
+| `GET` / `POST` / `PATCH` | `/api/books`, `/api/books/join`, `/api/books/{id}`, `/api/books/{id}/activate`, `/api/books/{id}/regenerate-invite` | 공유 가계부 조회·생성·초대 코드 참여·이름 변경·활성 가계부 전환·초대 코드 재발급 |
 | `POST` | `/api/ledger/parse` | 자연어 문장 + 커스텀 카테고리/결제수단 컨텍스트 → 거래 항목 후보 JSON 파싱 |
 | `POST` | `/api/ledger/entries` | 거래 항목 단건/다건 저장 *(체크카드·계좌·페이·현금·수입 자동 잔액 반영, 신용카드는 제외)* |
 | `GET` | `/api/ledger/entries?period=DAILY\|WEEKLY\|MONTHLY\|YEARLY` | 기간별 거래 내역 조회 |

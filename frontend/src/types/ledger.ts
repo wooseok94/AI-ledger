@@ -4,6 +4,7 @@ export type BudgetMode = 'MONTHLY' | 'WEEKLY';
 export type ActiveTab = 'stats' | 'assets' | 'budget' | 'more';
 export type MoreSection =
   | 'menu'
+  | 'books'
   | 'assets'
   | 'cards'
   | 'payments'
@@ -11,6 +12,58 @@ export type MoreSection =
   | 'budget-settings'
   | 'stats-settings'
   | 'history';
+
+export type BookRole = 'OWNER' | 'MEMBER';
+
+export interface UserProfile {
+  id: number;
+  email: string;
+  name: string;
+  activeBookId: number | null;
+}
+
+export interface BookMember {
+  userId: number;
+  name: string;
+  email: string;
+  role: BookRole;
+  joinedAt: string;
+}
+
+export interface LedgerBook {
+  id: number;
+  name: string;
+  inviteCode: string;
+  myRole: BookRole;
+  active: boolean;
+  memberCount: number;
+  members: BookMember[];
+  createdAt: string;
+}
+
+export interface AuthResponse {
+  accessToken: string;
+  refreshToken: string;
+  user: UserProfile;
+  books: LedgerBook[];
+}
+
+export interface MeResponse {
+  user: UserProfile;
+  books: LedgerBook[];
+}
+
+export interface SignupPayload {
+  email: string;
+  password: string;
+  name: string;
+  inviteCode?: string;
+}
+
+export interface LoginPayload {
+  email: string;
+  password: string;
+}
 
 export type AssetType = 'DEPOSIT' | 'SAVINGS' | 'CASH' | 'PAY' | 'OTHER';
 export type CardType = 'CREDIT' | 'CHECK';
@@ -198,6 +251,8 @@ export interface ParseLedgerResponse {
 export interface LedgerEntry extends ParsedLedgerEntry {
   id: number;
   assetId: number | null;
+  createdByUserId: number | null;
+  createdByName: string | null;
   rawInput: string | null;
   createdAt: string;
   updatedAt: string;
@@ -235,6 +290,7 @@ export interface HealthStatus {
   status: string;
   service: string;
   database?: string;
+  demoAccountAvailable?: boolean;
   geminiModel: string;
   geminiConfigured: boolean;
   dailyUsed: number;

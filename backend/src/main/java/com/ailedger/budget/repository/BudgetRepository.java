@@ -8,9 +8,11 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface BudgetRepository extends JpaRepository<Budget, Long> {
 
-	Optional<Budget> findByPeriodAndPeriodKey(StatsPeriod period, String periodKey);
+	Optional<Budget> findByBookIdAndPeriodAndPeriodKey(Long bookId, StatsPeriod period, String periodKey);
 
-	List<Budget> findAllByOrderByPeriodAscPeriodKeyAsc();
+	List<Budget> findByBookIdOrderByPeriodAscPeriodKeyAsc(Long bookId);
 
-	List<Budget> findByPeriodOrderByPeriodKeyAsc(StatsPeriod period);
+	List<Budget> findByBookIdAndPeriodOrderByPeriodKeyAsc(Long bookId, StatsPeriod period);
+
+	void deleteByBookId(Long bookId);
 }

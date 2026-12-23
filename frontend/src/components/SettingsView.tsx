@@ -4,10 +4,13 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Copy,
   CreditCard,
   ExternalLink,
   History,
+  KeyRound,
   Landmark,
+  LogOut,
   Moon,
   Pencil,
   Plus,
@@ -19,6 +22,8 @@ import {
   Trash2,
   TrendingDown,
   TrendingUp,
+  User,
+  Users,
   Wallet,
   WalletCards,
   X,
@@ -38,16 +43,20 @@ import {
   type ExpenseSplitStyle,
   type HealthStatus,
   type InputHistoryItem,
+  type LedgerBook,
   type MoreSection,
   type StatsPeriod,
   type TransactionType,
   type UpdateAssetPayload,
   type UpdateCardPayload,
+  type UserProfile,
 } from '../types/ledger';
 import { formatNumberInput, formatWon, parseNumberInput } from '../utils/format';
 
 interface SettingsViewProps {
   section: MoreSection;
+  user: UserProfile;
+  books: LedgerBook[];
   settings: AppSettings;
   paymentMethods: string[];
   cards: CardItem[];
@@ -58,6 +67,12 @@ interface SettingsViewProps {
   onChangeSection: (section: MoreSection) => void;
   onSaveSettings: (next: AppSettings) => void;
   onChangeBudgetMode: (mode: BudgetMode) => Promise<boolean>;
+  onCreateBook: (name: string) => Promise<boolean>;
+  onJoinBook: (inviteCode: string) => Promise<boolean>;
+  onActivateBook: (bookId: number) => Promise<boolean>;
+  onRenameBook: (bookId: number, name: string) => Promise<boolean>;
+  onRegenerateInvite: (bookId: number) => Promise<boolean>;
+  onLogout: () => Promise<void>;
   onAddCategory: (type: TransactionType, name: string) => void;
   onRemoveCategories: (type: TransactionType, names: string[]) => void;
   onCreateAsset: (payload: CreateAssetPayload) => Promise<Asset | null>;
@@ -358,6 +373,8 @@ function previewLinkedCardPayment(type: CardType, name: string): string | null {
 
 export function SettingsView({
   section,
+  user,
+  books,
   settings,
   paymentMethods,
   cards,
@@ -368,6 +385,12 @@ export function SettingsView({
   onChangeSection,
   onSaveSettings,
   onChangeBudgetMode,
+  onCreateBook,
+  onJoinBook,
+  onActivateBook,
+  onRenameBook,
+  onRegenerateInvite,
+  onLogout,
   onAddCategory,
   onRemoveCategories,
   onCreateAsset,
@@ -381,6 +404,14 @@ export function SettingsView({
   onDeleteHistoryItem,
   onClearHistory,
 }: SettingsViewProps) {
+  // Shared books state
+  const [newBookName, setNewBookName] = useState('');
+  const [joinCodeInput, setJoinCodeInput] = useState('');
+  const [renamingBookId, setRenamingBookId] = useState<number | null>(null);
+  const [renameBookValue, setRenameBookValue] = useState('');
+  const [bookBusy, setBookBusy] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
   // Asset management state
   const [addingAsset, setAddingAsset] = useState(false);
   const [assetType, setAssetType] = useState<AssetType>('DEPOSIT');
@@ -447,6 +478,263 @@ export function SettingsView({
         </button>
         <h2>{title}</h2>
         <div className="sub-header-spacer" />
+      </div>
+    );
+  }
+
+  // ==================== 0.5 SHARED LEDGER BOOKS ====================
+  if (section === 'books') {
+    const activeBook = books.find((b) => b.active) ?? books[0] ?? null;
+
+    async function handleCopyInvite(code: string) {
+      try {
+        await navigator.clipboard.writeText(code);
+        setCopiedCode(true);
+        window.setTimeout(() => setCopiedCode(false), 2000);
+      } catch {
+        // clipboard fallback ignored
+      }
+    }
+
+    async function handleJoinSubmit(e: FormEvent) {
+      e.preventDefault();
+      const code = joinCodeInput.trim().toUpperCase();
+      if (!code) return;
+      setBookBusy(true);
+      const ok = await onJoinBook(code);
+      setBookBusy(false);
+      if (ok) {
+        setJoinCodeInput('');
+      }
+    }
+
+    async function handleCreateSubmit(e: FormEvent) {
+      e.preventDefault();
+      const trimmed = newBookName.trim();
+      if (!trimmed) return;
+      setBookBusy(true);
+      const ok = await onCreateBook(trimmed);
+      setBookBusy(false);
+      if (ok) {
+        setNewBookName('');
+      }
+    }
+
+    async function handleRenameSubmit(bookId: number) {
+      const trimmed = renameBookValue.trim();
+      if (!trimmed) return;
+      setBookBusy(true);
+      const ok = await onRenameBook(bookId, trimmed);
+      setBookBusy(false);
+      if (ok) {
+        setRenamingBookId(null);
+      }
+    }
+
+    return (
+      <div className="settings-stack">
+        <SubHeader title="공유 가계부" />
+
+        {activeBook && (
+          <section className="card">
+            <div className="card-header">
+              <div className="card-title-row">
+                <Users className="icon-accent" size={17} />
+                <h2>현재 사용 중인 가계부</h2>
+              </div>
+              <span className="badge-pill">
+                {activeBook.myRole === 'OWNER' ? '방장' : '멤버'} · {activeBook.memberCount}명
+              </span>
+            </div>
+
+            {renamingBookId === activeBook.id ? (
+              <div className="inline-rename-row">
+                <input
+                  type="text"
+                  maxLength={60}
+                  value={renameBookValue}
+                  onChange={(e) => setRenameBookValue(e.target.value)}
+                  placeholder="가계부 이름 입력"
+                />
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={bookBusy}
+                  onClick={() => void handleRenameSubmit(activeBook.id)}
+                >
+                  <Check size={14} /> 저장
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={bookBusy}
+                  onClick={() => setRenamingBookId(null)}
+                >
+                  취소
+                </button>
+              </div>
+            ) : (
+              <div className="active-book-title-row">
+                <strong>{activeBook.name}</strong>
+                {activeBook.myRole === 'OWNER' && (
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    title="가계부 이름 변경"
+                    aria-label="가계부 이름 변경"
+                    onClick={() => {
+                      setRenamingBookId(activeBook.id);
+                      setRenameBookValue(activeBook.name);
+                    }}
+                  >
+                    <Pencil size={14} />
+                  </button>
+                )}
+              </div>
+            )}
+
+            <div className="invite-code-box">
+              <div>
+                <span className="invite-label">가족 · 파트너 초대 코드</span>
+                <strong className="invite-code-value">{activeBook.inviteCode}</strong>
+              </div>
+              <div className="invite-actions">
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => void handleCopyInvite(activeBook.inviteCode)}
+                >
+                  {copiedCode ? <Check size={14} /> : <Copy size={14} />}
+                  <span>{copiedCode ? '복사됨' : '복사'}</span>
+                </button>
+                {activeBook.myRole === 'OWNER' && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={bookBusy}
+                    title="새 초대 코드 재발급"
+                    onClick={async () => {
+                      setBookBusy(true);
+                      await onRegenerateInvite(activeBook.id);
+                      setBookBusy(false);
+                    }}
+                  >
+                    <RefreshCw size={13} />
+                    <span>재발급</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="member-section">
+              <span className="invite-label">참여 멤버 ({activeBook.members.length}명)</span>
+              <ul className="member-list">
+                {activeBook.members.map((m) => (
+                  <li key={m.userId} className="member-item">
+                    <div>
+                      <strong>
+                        {m.name}
+                        {m.userId === user.id ? ' (나)' : ''}
+                      </strong>
+                      <span>{m.email}</span>
+                    </div>
+                    <span className={`role-badge ${m.role === 'OWNER' ? 'owner' : 'member'}`}>
+                      {m.role === 'OWNER' ? '방장' : '멤버'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
+        )}
+
+        {books.length > 1 && (
+          <section className="card">
+            <div className="card-header">
+              <h2>내 가계부 전환 ({books.length})</h2>
+              <span className="hint-text">선택 시 해당 가계부 데이터로 전환</span>
+            </div>
+            <div className="book-switch-list">
+              {books.map((book) => (
+                <button
+                  key={book.id}
+                  type="button"
+                  className={`payment-select-item ${book.active ? 'active' : ''}`}
+                  disabled={bookBusy || book.active}
+                  onClick={async () => {
+                    setBookBusy(true);
+                    await onActivateBook(book.id);
+                    setBookBusy(false);
+                  }}
+                >
+                  <div>
+                    <strong>{book.name}</strong>
+                    <span className="book-switch-sub">
+                      {book.myRole === 'OWNER' ? '방장' : '멤버'} · {book.memberCount}명 참여 중
+                    </span>
+                  </div>
+                  {book.active && (
+                    <span className="badge-pill default-active-pill">
+                      <Check size={12} /> 사용 중
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+        <section className="card">
+          <div className="card-header">
+            <h2>초대 코드로 참여하기</h2>
+            <span className="hint-text">공유받은 8자리 코드 입력</span>
+          </div>
+          <form onSubmit={(e) => void handleJoinSubmit(e)} className="inline-book-form">
+            <div className="input-with-inner-btn flex-1">
+              <input
+                type="text"
+                maxLength={16}
+                placeholder="예: A1B2C3D4"
+                value={joinCodeInput}
+                onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
+              />
+              <span className="inner-static-icon">
+                <KeyRound size={14} />
+              </span>
+            </div>
+            <button
+              type="submit"
+              className="btn btn-primary btn-sm"
+              disabled={bookBusy || !joinCodeInput.trim()}
+            >
+              참여
+            </button>
+          </form>
+        </section>
+
+        <section className="card">
+          <div className="card-header">
+            <h2>새 가계부 만들기</h2>
+            <span className="hint-text">목적별(개인/여행/모임) 분리 가능</span>
+          </div>
+          <form onSubmit={(e) => void handleCreateSubmit(e)} className="inline-book-form">
+            <input
+              type="text"
+              maxLength={60}
+              className="flex-1"
+              placeholder="예: 제주도 여행 가계부"
+              value={newBookName}
+              onChange={(e) => setNewBookName(e.target.value)}
+            />
+            <button
+              type="submit"
+              className="btn btn-secondary btn-sm"
+              disabled={bookBusy || !newBookName.trim()}
+            >
+              <Plus size={14} /> 생성
+            </button>
+          </form>
+        </section>
       </div>
     );
   }
@@ -2085,15 +2373,65 @@ export function SettingsView({
   const activeDefaultPayment = paymentMethods.includes(settings.defaultPaymentMethod)
     ? settings.defaultPaymentMethod
     : paymentMethods[0] ?? '현금';
+  const activeBook = books.find((b) => b.active) ?? books[0] ?? null;
 
   return (
     <div className="settings-stack">
       <header className="section-title-block">
         <h2>더보기</h2>
-        <p>자산·카드·결제수단·가계부 화면 옵션을 관리합니다.</p>
+        <p>공유 가계부·자산·카드·결제수단·화면 옵션을 관리합니다.</p>
       </header>
 
+      <section className="card account-card">
+        <div className="account-card-row">
+          <div className="account-avatar">
+            <User size={19} />
+          </div>
+          <div className="account-info">
+            <strong>{user.name}</strong>
+            <span>{user.email}</span>
+          </div>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            disabled={loggingOut}
+            onClick={async () => {
+              setLoggingOut(true);
+              await onLogout();
+              setLoggingOut(false);
+            }}
+          >
+            <LogOut size={14} />
+            <span>{loggingOut ? '처리 중...' : '로그아웃'}</span>
+          </button>
+        </div>
+      </section>
+
       <section className="card menu-card">
+        <button
+          type="button"
+          className="menu-row"
+          onClick={() => onChangeSection('books')}
+        >
+          <div className="menu-row-left">
+            <span className="menu-icon purple">
+              <Users size={18} />
+            </span>
+            <div className="menu-text">
+              <strong>공유 가계부</strong>
+              <span>초대 코드 공유 · 멤버 확인 · 가계부 전환</span>
+            </div>
+          </div>
+          <div className="menu-row-right">
+            <span className="menu-value">
+              {activeBook ? `${activeBook.name} (${activeBook.memberCount}명)` : '-'}
+            </span>
+            <ChevronRight size={17} />
+          </div>
+        </button>
+
+        <div className="menu-divider" />
+
         <button
           type="button"
           className="menu-row"
@@ -2323,7 +2661,7 @@ export function SettingsView({
         <div className="setting-row">
           <div className="setting-row-info">
             <strong>AI-ledger</strong>
-            <span>v0.15.0 · LLM 대화형 가계부</span>
+            <span>v0.16.0 · LLM 대화형 가계부</span>
           </div>
           <a
             href="https://github.com/wooseok94/AI-ledger"

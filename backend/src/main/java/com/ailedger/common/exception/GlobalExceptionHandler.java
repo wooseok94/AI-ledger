@@ -44,6 +44,26 @@ public class GlobalExceptionHandler {
 						List.of()));
 	}
 
+	@ExceptionHandler(UnauthorizedException.class)
+	public ResponseEntity<ApiErrorResponse> handleUnauthorized(UnauthorizedException ex) {
+		return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+				.body(ApiErrorResponse.of(
+						HttpStatus.UNAUTHORIZED.value(),
+						"UNAUTHORIZED",
+						ex.getMessage(),
+						List.of()));
+	}
+
+	@ExceptionHandler(ForbiddenException.class)
+	public ResponseEntity<ApiErrorResponse> handleForbidden(ForbiddenException ex) {
+		return ResponseEntity.status(HttpStatus.FORBIDDEN)
+				.body(ApiErrorResponse.of(
+						HttpStatus.FORBIDDEN.value(),
+						"FORBIDDEN",
+						ex.getMessage(),
+						List.of()));
+	}
+
 	@ExceptionHandler(ResourceNotFoundException.class)
 	public ResponseEntity<ApiErrorResponse> handleNotFound(ResourceNotFoundException ex) {
 		return ResponseEntity.status(HttpStatus.NOT_FOUND)

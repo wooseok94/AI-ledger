@@ -2,6 +2,7 @@ import type {
   Asset,
   AssetOverview,
   AssetTimeline,
+  AuthResponse,
   BudgetRecord,
   BudgetUpsertPayload,
   CardItem,
@@ -11,16 +12,21 @@ import type {
   CreateCardPayload,
   CreditCardBill,
   HealthStatus,
+  LedgerBook,
   LedgerEntry,
   LedgerSummary,
+  LoginPayload,
+  MeResponse,
   ParsedLedgerEntry,
   ParseLedgerResponse,
   PayCreditCardBillPayload,
+  SignupPayload,
   StatsPeriod,
   UpdateAssetPayload,
   UpdateCardPayload,
   UpdateLedgerEntryPayload,
 } from '../types/ledger';
+import { clearAuthTokens, loadAuthTokens, saveAuthTokens } from '../utils/storage';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, '') ?? '';
 
@@ -39,6 +45,13 @@ export interface ParseOptions {
   defaultPaymentMethod?: string;
 }
 
+let onAuthExpiredHandler: (() => void) | null = null;
+let inflightRefresh: Promise<string | null> | null = null;
+
+export function setAuthExpiredHandler(handler: (() => void) | null): void {
+  onAuthExpiredHandler = handler;
+}
+
 function buildPeriodParams(query: PeriodQuery): string {
   const params = new URLSearchParams();
   params.set('period', query.period);
@@ -54,14 +67,72 @@ function buildPeriodParams(query: PeriodQuery): string {
   return params.toString();
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function tryRefreshAccessToken(): Promise<string | null> {
+  if (inflightRefresh) {
+    return inflightRefresh;
+  }
+
+  inflightRefresh = (async () => {
+    const tokens = loadAuthTokens();
+    if (!tokens?.refreshToken) {
+      return null;
+    }
+
+    try {
+      const res = await fetch(`${API_BASE}/api/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken: tokens.refreshToken }),
+      });
+      if (!res.ok) {
+        clearAuthTokens();
+        onAuthExpiredHandler?.();
+        return null;
+      }
+      const data = (await res.json()) as AuthResponse;
+      saveAuthTokens({
+        accessToken: data.accessToken,
+        refreshToken: data.refreshToken,
+      });
+      return data.accessToken;
+    } catch {
+      return null;
+    } finally {
+      inflightRefresh = null;
+    }
+  })();
+
+  return inflightRefresh;
+}
+
+async function request<T>(
+  path: string,
+  init?: RequestInit,
+  options?: { skipAuth?: boolean; retried?: boolean }
+): Promise<T> {
+  const skipAuth = options?.skipAuth === true;
+  const tokens = skipAuth ? null : loadAuthTokens();
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...((init?.headers as Record<string, string> | undefined) ?? {}),
+  };
+  if (tokens?.accessToken) {
+    headers.Authorization = `Bearer ${tokens.accessToken}`;
+  }
+
   const response = await fetch(`${API_BASE}${path}`, {
     ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(init?.headers ?? {}),
-    },
+    headers,
   });
+
+  // Auto-refresh on 401 once
+  if (response.status === 401 && !skipAuth && !options?.retried) {
+    const refreshedAccess = await tryRefreshAccessToken();
+    if (refreshedAccess) {
+      return request<T>(path, init, { skipAuth: false, retried: true });
+    }
+  }
 
   if (!response.ok) {
     let message = `요청 처리 중 오류가 발생했습니다. (HTTP ${response.status})`;
@@ -88,9 +159,76 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const ledgerApi = {
   getHealth(): Promise<HealthStatus> {
-    return request<HealthStatus>('/api/health');
+    return request<HealthStatus>('/api/health', undefined, { skipAuth: true });
   },
 
+  // Auth
+  signup(payload: SignupPayload): Promise<AuthResponse> {
+    return request<AuthResponse>(
+      '/api/auth/signup',
+      { method: 'POST', body: JSON.stringify(payload) },
+      { skipAuth: true }
+    );
+  },
+
+  login(payload: LoginPayload): Promise<AuthResponse> {
+    return request<AuthResponse>(
+      '/api/auth/login',
+      { method: 'POST', body: JSON.stringify(payload) },
+      { skipAuth: true }
+    );
+  },
+
+  logout(refreshToken: string | null): Promise<void> {
+    return request<void>('/api/auth/logout', {
+      method: 'POST',
+      body: JSON.stringify(refreshToken ? { refreshToken } : {}),
+    });
+  },
+
+  me(): Promise<MeResponse> {
+    return request<MeResponse>('/api/auth/me');
+  },
+
+  // Shared Ledger Books
+  getBooks(): Promise<LedgerBook[]> {
+    return request<LedgerBook[]>('/api/books');
+  },
+
+  createBook(name: string): Promise<LedgerBook> {
+    return request<LedgerBook>('/api/books', {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    });
+  },
+
+  joinBook(inviteCode: string): Promise<LedgerBook> {
+    return request<LedgerBook>('/api/books/join', {
+      method: 'POST',
+      body: JSON.stringify({ inviteCode }),
+    });
+  },
+
+  activateBook(bookId: number): Promise<LedgerBook[]> {
+    return request<LedgerBook[]>(`/api/books/${bookId}/activate`, {
+      method: 'POST',
+    });
+  },
+
+  renameBook(bookId: number, name: string): Promise<LedgerBook> {
+    return request<LedgerBook>(`/api/books/${bookId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ name }),
+    });
+  },
+
+  regenerateInvite(bookId: number): Promise<LedgerBook> {
+    return request<LedgerBook>(`/api/books/${bookId}/regenerate-invite`, {
+      method: 'POST',
+    });
+  },
+
+  // Ledger
   parseMessage(message: string, options?: ParseOptions): Promise<ParseLedgerResponse> {
     return request<ParseLedgerResponse>('/api/ledger/parse', {
       method: 'POST',
@@ -133,6 +271,7 @@ export const ledgerApi = {
     return request<LedgerSummary>(`/api/ledger/summary?${buildPeriodParams(query)}`);
   },
 
+  // Assets
   getAssets(): Promise<AssetOverview> {
     return request<AssetOverview>('/api/assets');
   },
@@ -161,6 +300,7 @@ export const ledgerApi = {
     });
   },
 
+  // Cards & Bills
   getCards(): Promise<CardItem[]> {
     return request<CardItem[]>('/api/cards');
   },
@@ -203,6 +343,7 @@ export const ledgerApi = {
     });
   },
 
+  // Budgets
   getBudgets(period?: StatsPeriod): Promise<BudgetRecord[]> {
     const query = period ? `?period=${encodeURIComponent(period)}` : '';
     return request<BudgetRecord[]>(`/api/budgets${query}`);

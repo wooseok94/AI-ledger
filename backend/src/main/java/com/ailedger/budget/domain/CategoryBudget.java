@@ -17,12 +17,15 @@ import java.time.OffsetDateTime;
 @Entity
 @Table(
 		name = "category_budgets",
-		uniqueConstraints = @UniqueConstraint(columnNames = { "period", "period_key", "category" }))
+		uniqueConstraints = @UniqueConstraint(columnNames = { "book_id", "period", "period_key", "category" }))
 public class CategoryBudget {
 
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
+
+	@Column(name = "book_id", nullable = false)
+	private Long bookId;
 
 	@Enumerated(EnumType.STRING)
 	@Column(nullable = false, length = 16)
@@ -46,7 +49,8 @@ public class CategoryBudget {
 	protected CategoryBudget() {
 	}
 
-	public CategoryBudget(StatsPeriod period, String periodKey, String category, Long amount) {
+	public CategoryBudget(Long bookId, StatsPeriod period, String periodKey, String category, Long amount) {
+		this.bookId = bookId;
 		this.period = period;
 		this.periodKey = periodKey;
 		this.category = category;
@@ -71,6 +75,10 @@ public class CategoryBudget {
 
 	public Long getId() {
 		return id;
+	}
+
+	public Long getBookId() {
+		return bookId;
 	}
 
 	public StatsPeriod getPeriod() {

@@ -55,6 +55,11 @@ spec:
                 secretKeyRef:
                   name: ai-ledger-secret
                   key: GEMINI_API_KEY
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: ai-ledger-secret
+                  key: JWT_SECRET
           resources:
             requests:
               cpu: 200m

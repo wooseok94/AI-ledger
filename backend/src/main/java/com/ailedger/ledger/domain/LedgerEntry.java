@@ -21,6 +21,15 @@ public class LedgerEntry {
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long id;
 
+	@Column(name = "book_id", nullable = false)
+	private Long bookId;
+
+	@Column(name = "created_by_user_id")
+	private Long createdByUserId;
+
+	@Column(name = "created_by_name", length = 40)
+	private String createdByName;
+
 	@Column(nullable = false)
 	private LocalDate transactionDate;
 
@@ -59,6 +68,9 @@ public class LedgerEntry {
 	}
 
 	public LedgerEntry(
+			Long bookId,
+			Long createdByUserId,
+			String createdByName,
 			LocalDate transactionDate,
 			TransactionType type,
 			String category,
@@ -68,6 +80,9 @@ public class LedgerEntry {
 			Long assetId,
 			String memo,
 			String rawInput) {
+		this.bookId = bookId;
+		this.createdByUserId = createdByUserId;
+		this.createdByName = createdByName;
 		this.transactionDate = transactionDate;
 		this.type = type;
 		this.category = category;
@@ -129,6 +144,18 @@ public class LedgerEntry {
 
 	public Long getId() {
 		return id;
+	}
+
+	public Long getBookId() {
+		return bookId;
+	}
+
+	public Long getCreatedByUserId() {
+		return createdByUserId;
+	}
+
+	public String getCreatedByName() {
+		return createdByName;
 	}
 
 	public LocalDate getTransactionDate() {

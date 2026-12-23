@@ -10,7 +10,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.ailedger.asset.repository.AssetBalanceHistoryRepository;
 import com.ailedger.asset.repository.AssetRepository;
+import com.ailedger.auth.repository.RefreshTokenRepository;
+import com.ailedger.auth.repository.UserRepository;
+import com.ailedger.book.repository.LedgerBookMemberRepository;
+import com.ailedger.book.repository.LedgerBookRepository;
 import com.ailedger.ledger.repository.LedgerEntryRepository;
+import com.ailedger.support.TestAuthHelper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,18 +42,40 @@ class AssetControllerTest {
 	private LedgerEntryRepository ledgerEntryRepository;
 
 	@Autowired
+	private LedgerBookMemberRepository memberRepository;
+
+	@Autowired
+	private LedgerBookRepository bookRepository;
+
+	@Autowired
+	private RefreshTokenRepository refreshTokenRepository;
+
+	@Autowired
+	private UserRepository userRepository;
+
+	@Autowired
 	private ObjectMapper objectMapper;
 
+	private String authHeader;
+
 	@BeforeEach
-	void setUp() {
+	void setUp() throws Exception {
 		ledgerEntryRepository.deleteAll();
 		balanceHistoryRepository.deleteAll();
 		assetRepository.deleteAll();
+		memberRepository.deleteAll();
+		bookRepository.deleteAll();
+		refreshTokenRepository.deleteAll();
+		userRepository.deleteAll();
+
+		authHeader = TestAuthHelper.signup(
+				mockMvc, objectMapper, "asset@test.com", "pass1234", "테스터", null).bearer();
 	}
 
 	@Test
 	void assetCheckboxBalanceHistoryTimelineAndSafeDelete() throws Exception {
 		String depositRes = mockMvc.perform(post("/api/assets")
+						.header("Authorization", authHeader)
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
 								{
@@ -68,6 +95,7 @@ class AssetControllerTest {
 		long depositId = objectMapper.readTree(depositRes).get("id").asLong();
 
 		String payRes = mockMvc.perform(post("/api/assets")
+						.header("Authorization", authHeader)
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
 								{
@@ -86,6 +114,7 @@ class AssetControllerTest {
 
 		// Exclude pay asset from total balance
 		mockMvc.perform(patch("/api/assets/{id}", payId)
+						.header("Authorization", authHeader)
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
 								{ "includedInTotal": false }
@@ -93,14 +122,16 @@ class AssetControllerTest {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.includedInTotal").value(false));
 
-		mockMvc.perform(get("/api/assets"))
+		// Note: signup automatically created 1 base CASH ("현금", 0원) asset -> 3 assets total, 2 included
+		mockMvc.perform(get("/api/assets").header("Authorization", authHeader))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.totalBalance").value(2500000))
-				.andExpect(jsonPath("$.includedCount").value(1))
-				.andExpect(jsonPath("$.assetCount").value(2));
+				.andExpect(jsonPath("$.includedCount").value(2))
+				.andExpect(jsonPath("$.assetCount").value(3));
 
 		// Adjust deposit balance -> records balance history
 		mockMvc.perform(patch("/api/assets/{id}", depositId)
+						.header("Authorization", authHeader)
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
 								{
@@ -113,6 +144,7 @@ class AssetControllerTest {
 
 		// Create ledger entry with linked payment method
 		mockMvc.perform(post("/api/ledger/entries")
+						.header("Authorization", authHeader)
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
 								{
@@ -132,7 +164,7 @@ class AssetControllerTest {
 				.andExpect(jsonPath("$[0].assetId").value(depositId));
 
 		// Check asset timeline returns both linked transactions and balance histories (initial + manual adjustment)
-		mockMvc.perform(get("/api/assets/{id}/timeline", depositId))
+		mockMvc.perform(get("/api/assets/{id}/timeline", depositId).header("Authorization", authHeader))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.totalExpense").value(43000))
 				.andExpect(jsonPath("$.transactions", hasSize(1)))
@@ -148,6 +180,7 @@ class AssetControllerTest {
 
 		// Registering an asset with 0 balance must NOT create an initial balance history record
 		String zeroRes = mockMvc.perform(post("/api/assets")
+						.header("Authorization", authHeader)
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
 								{
@@ -162,15 +195,18 @@ class AssetControllerTest {
 				.getContentAsString();
 		long zeroId = objectMapper.readTree(zeroRes).get("id").asLong();
 
-		mockMvc.perform(get("/api/assets/{id}/timeline", zeroId))
+		mockMvc.perform(get("/api/assets/{id}/timeline", zeroId).header("Authorization", authHeader))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.balanceHistories", hasSize(0)));
 
 		// Deleting the asset must preserve historical ledger entries
-		mockMvc.perform(delete("/api/assets/{id}", depositId))
+		mockMvc.perform(delete("/api/assets/{id}", depositId).header("Authorization", authHeader))
 				.andExpect(status().isNoContent());
 
-		mockMvc.perform(get("/api/ledger/entries").param("year", "2026").param("month", "12"))
+		mockMvc.perform(get("/api/ledger/entries")
+						.header("Authorization", authHeader)
+						.param("year", "2026")
+						.param("month", "12"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$", hasSize(1)))
 				.andExpect(jsonPath("$[0].paymentMethod").value("계좌이체 - 카카오뱅크"));

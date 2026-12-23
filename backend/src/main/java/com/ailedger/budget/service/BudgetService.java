@@ -1,5 +1,7 @@
 package com.ailedger.budget.service;
 
+import com.ailedger.auth.security.CurrentUserContext;
+import com.ailedger.book.repository.LedgerBookRepository;
 import com.ailedger.budget.domain.Budget;
 import com.ailedger.budget.domain.BudgetRolloverLog;
 import com.ailedger.budget.domain.CategoryBudget;
@@ -29,101 +31,110 @@ public class BudgetService {
 	private final BudgetRepository budgetRepository;
 	private final CategoryBudgetRepository categoryBudgetRepository;
 	private final BudgetRolloverLogRepository rolloverLogRepository;
+	private final LedgerBookRepository bookRepository;
+	private final CurrentUserContext currentUserContext;
 
 	public BudgetService(
 			BudgetRepository budgetRepository,
 			CategoryBudgetRepository categoryBudgetRepository,
-			BudgetRolloverLogRepository rolloverLogRepository) {
+			BudgetRolloverLogRepository rolloverLogRepository,
+			LedgerBookRepository bookRepository,
+			CurrentUserContext currentUserContext) {
 		this.budgetRepository = budgetRepository;
 		this.categoryBudgetRepository = categoryBudgetRepository;
 		this.rolloverLogRepository = rolloverLogRepository;
+		this.bookRepository = bookRepository;
+		this.currentUserContext = currentUserContext;
 	}
 
-	/**
-	 * Every 1st day of the month at 00:00 KST, automatically carries over the previous month's
-	 * monthly total budget and category budgets into the new month.
-	 */
 	@Scheduled(cron = "0 0 0 1 * *", zone = "Asia/Seoul")
 	@Transactional
 	public void scheduledMonthlyRollover() {
-		ensureMonthRolledOver(YearMonth.now(KOREA_ZONE));
+		YearMonth currentYm = YearMonth.now(KOREA_ZONE);
+		bookRepository.findAll().forEach(book -> ensureMonthRolledOver(book.getId(), currentYm));
 	}
 
 	@Transactional
-	public void ensureMonthRolledOver(YearMonth targetMonth) {
+	public void ensureMonthRolledOver(Long bookId, YearMonth targetMonth) {
 		String targetKey = targetMonth.toString();
-		if (rolloverLogRepository.existsById(targetKey)) {
+		if (rolloverLogRepository.existsByBookIdAndTargetMonth(bookId, targetKey)) {
 			return;
 		}
 
 		boolean hasTargetBudget = budgetRepository
-				.findByPeriodAndPeriodKey(StatsPeriod.MONTHLY, targetKey)
+				.findByBookIdAndPeriodAndPeriodKey(bookId, StatsPeriod.MONTHLY, targetKey)
 				.isPresent();
 		List<CategoryBudget> existingTargetCategories = categoryBudgetRepository
-				.findByPeriodAndPeriodKeyOrderByAmountDescCategoryAsc(StatsPeriod.MONTHLY, targetKey);
+				.findByBookIdAndPeriodAndPeriodKeyOrderByAmountDescCategoryAsc(
+						bookId, StatsPeriod.MONTHLY, targetKey);
 
 		String prevKey = targetMonth.minusMonths(1).toString();
 		if (hasTargetBudget || !existingTargetCategories.isEmpty()) {
-			rolloverLogRepository.save(new BudgetRolloverLog(targetKey, prevKey));
+			rolloverLogRepository.save(new BudgetRolloverLog(bookId, targetKey, prevKey));
 			return;
 		}
 
 		Optional<Budget> prevBudget = budgetRepository
-				.findByPeriodAndPeriodKey(StatsPeriod.MONTHLY, prevKey);
+				.findByBookIdAndPeriodAndPeriodKey(bookId, StatsPeriod.MONTHLY, prevKey);
 		List<CategoryBudget> prevCategories = categoryBudgetRepository
-				.findByPeriodAndPeriodKeyOrderByAmountDescCategoryAsc(StatsPeriod.MONTHLY, prevKey);
+				.findByBookIdAndPeriodAndPeriodKeyOrderByAmountDescCategoryAsc(
+						bookId, StatsPeriod.MONTHLY, prevKey);
 
 		if (prevBudget.isEmpty() && prevCategories.isEmpty()) {
 			return;
 		}
 
 		prevBudget.ifPresent(b -> budgetRepository.save(
-				new Budget(StatsPeriod.MONTHLY, targetKey, b.getAmount())));
+				new Budget(bookId, StatsPeriod.MONTHLY, targetKey, b.getAmount())));
 
 		if (!prevCategories.isEmpty()) {
 			List<CategoryBudget> copied = prevCategories.stream()
 					.map(c -> new CategoryBudget(
-							StatsPeriod.MONTHLY, targetKey, c.getCategory(), c.getAmount()))
+							bookId, StatsPeriod.MONTHLY, targetKey, c.getCategory(), c.getAmount()))
 					.toList();
 			categoryBudgetRepository.saveAll(copied);
 		}
 
-		rolloverLogRepository.save(new BudgetRolloverLog(targetKey, prevKey));
+		rolloverLogRepository.save(new BudgetRolloverLog(bookId, targetKey, prevKey));
 	}
 
 	@Transactional
 	public List<BudgetResponse> getAll(StatsPeriod period) {
-		ensureMonthRolledOver(YearMonth.now(KOREA_ZONE));
+		Long bookId = currentUserContext.requireActiveBookId();
+		ensureMonthRolledOver(bookId, YearMonth.now(KOREA_ZONE));
 		List<Budget> items = period != null
-				? budgetRepository.findByPeriodOrderByPeriodKeyAsc(period)
-				: budgetRepository.findAllByOrderByPeriodAscPeriodKeyAsc();
+				? budgetRepository.findByBookIdAndPeriodOrderByPeriodKeyAsc(bookId, period)
+				: budgetRepository.findByBookIdOrderByPeriodAscPeriodKeyAsc(bookId);
 		return items.stream().map(BudgetResponse::from).toList();
 	}
 
 	@Transactional
 	public BudgetResponse upsert(UpsertBudgetRequest request) {
+		Long bookId = currentUserContext.requireActiveBookId();
 		String key = request.periodKey().trim();
-		if (request.period() == StatsPeriod.MONTHLY && !rolloverLogRepository.existsById(key)) {
+		if (request.period() == StatsPeriod.MONTHLY
+				&& !rolloverLogRepository.existsByBookIdAndTargetMonth(bookId, key)) {
 			try {
 				YearMonth ym = YearMonth.parse(key);
-				rolloverLogRepository.save(new BudgetRolloverLog(key, ym.minusMonths(1).toString()));
+				rolloverLogRepository.save(new BudgetRolloverLog(bookId, key, ym.minusMonths(1).toString()));
 			} catch (Exception ignored) {
 				// non-YearMonth key
 			}
 		}
 
 		if (request.amount() <= 0) {
-			budgetRepository.findByPeriodAndPeriodKey(request.period(), key)
+			budgetRepository.findByBookIdAndPeriodAndPeriodKey(bookId, request.period(), key)
 					.ifPresent(budgetRepository::delete);
 			return BudgetResponse.cleared(request.period(), key);
 		}
 
-		Budget budget = budgetRepository.findByPeriodAndPeriodKey(request.period(), key)
+		Budget budget = budgetRepository.findByBookIdAndPeriodAndPeriodKey(bookId, request.period(), key)
 				.map(existing -> {
 					existing.updateAmount(request.amount());
 					return existing;
 				})
-				.orElseGet(() -> budgetRepository.save(new Budget(request.period(), key, request.amount())));
+				.orElseGet(() -> budgetRepository.save(
+						new Budget(bookId, request.period(), key, request.amount())));
 
 		return BudgetResponse.from(budget);
 	}
@@ -137,36 +148,38 @@ public class BudgetService {
 
 	@Transactional
 	public List<CategoryBudgetResponse> getCategoryBudgets(StatsPeriod period, String periodKey) {
-		ensureMonthRolledOver(YearMonth.now(KOREA_ZONE));
+		Long bookId = currentUserContext.requireActiveBookId();
+		ensureMonthRolledOver(bookId, YearMonth.now(KOREA_ZONE));
 		List<CategoryBudget> list;
 		if (period != null && periodKey != null && !periodKey.isBlank()) {
-			list = categoryBudgetRepository.findByPeriodAndPeriodKeyOrderByAmountDescCategoryAsc(
-					period, periodKey.trim());
+			list = categoryBudgetRepository.findByBookIdAndPeriodAndPeriodKeyOrderByAmountDescCategoryAsc(
+					bookId, period, periodKey.trim());
 		} else {
-			list = categoryBudgetRepository.findAllByOrderByPeriodAscPeriodKeyAscCategoryAsc();
+			list = categoryBudgetRepository.findByBookIdOrderByPeriodAscPeriodKeyAscCategoryAsc(bookId);
 		}
 		return list.stream().map(CategoryBudgetResponse::from).toList();
 	}
 
 	@Transactional
 	public CategoryBudgetResponse upsertCategoryBudget(UpsertCategoryBudgetRequest request) {
+		Long bookId = currentUserContext.requireActiveBookId();
 		String key = request.periodKey().trim();
 		String category = request.category().trim();
 		if (request.amount() <= 0) {
 			categoryBudgetRepository
-					.findByPeriodAndPeriodKeyAndCategory(request.period(), key, category)
+					.findByBookIdAndPeriodAndPeriodKeyAndCategory(bookId, request.period(), key, category)
 					.ifPresent(categoryBudgetRepository::delete);
 			return CategoryBudgetResponse.cleared(request.period(), key, category);
 		}
 
 		CategoryBudget saved = categoryBudgetRepository
-				.findByPeriodAndPeriodKeyAndCategory(request.period(), key, category)
+				.findByBookIdAndPeriodAndPeriodKeyAndCategory(bookId, request.period(), key, category)
 				.map(existing -> {
 					existing.updateAmount(request.amount());
 					return existing;
 				})
 				.orElseGet(() -> categoryBudgetRepository.save(
-						new CategoryBudget(request.period(), key, category, request.amount())));
+						new CategoryBudget(bookId, request.period(), key, category, request.amount())));
 
 		return CategoryBudgetResponse.from(saved);
 	}
@@ -181,8 +194,9 @@ public class BudgetService {
 
 	@Transactional
 	public void deleteAllBudgets() {
-		categoryBudgetRepository.deleteAll();
-		budgetRepository.deleteAll();
-		rolloverLogRepository.deleteAll();
+		Long bookId = currentUserContext.requireActiveBookId();
+		categoryBudgetRepository.deleteByBookId(bookId);
+		budgetRepository.deleteByBookId(bookId);
+		rolloverLogRepository.deleteByBookId(bookId);
 	}
 }

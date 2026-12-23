@@ -14,6 +14,42 @@ const SETTINGS_KEY = 'ai-ledger:settings:v3';
 const LEGACY_SETTINGS_KEY = 'ai-ledger:settings:v2';
 const DRAFT_KEY = 'ai-ledger:composer-draft:v1';
 const HISTORY_KEY = 'ai-ledger:input-history:v1';
+const AUTH_TOKENS_KEY = 'ai-ledger:auth:v1';
+
+export interface StoredAuthTokens {
+  accessToken: string;
+  refreshToken: string;
+}
+
+export function loadAuthTokens(): StoredAuthTokens | null {
+  try {
+    const raw = localStorage.getItem(AUTH_TOKENS_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<StoredAuthTokens>;
+    if (typeof parsed.accessToken === 'string' && typeof parsed.refreshToken === 'string') {
+      return { accessToken: parsed.accessToken, refreshToken: parsed.refreshToken };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveAuthTokens(tokens: StoredAuthTokens): void {
+  try {
+    localStorage.setItem(AUTH_TOKENS_KEY, JSON.stringify(tokens));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function clearAuthTokens(): void {
+  try {
+    localStorage.removeItem(AUTH_TOKENS_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
 
 const DEFAULT_BUDGETS: PeriodBudgets = {
   DAILY: 0,
