@@ -29,3 +29,4 @@ gemini:
 
 app:
   seed-dummy-data: true
+  ensure-default-cash: true

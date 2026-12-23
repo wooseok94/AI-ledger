@@ -16,9 +16,12 @@
 
 ```text
 AI-ledger/
-├── backend/    # Java 21 + Spring Boot (Gradle) REST API 서버
-├── frontend/   # React + TypeScript + Vite 모바일 웹앱 (PWA)
-└── docs/       # 아키텍처, API 명세, DB 설계 문서
+├── backend/              # Java 21 + Spring Boot (Gradle) REST API 서버 + Dockerfile
+├── frontend/             # React + TypeScript + Vite PWA + Nginx Dockerfile
+├── docs/                 # 아키텍처, API 명세, DB 설계 문서
+├── .github/workflows/    # GitHub Actions CI (테스트 + Docker 이미지 빌드 검증)
+├── docker-compose.yml    # PostgreSQL + Backend + Frontend 통합 오케스트레이션
+└── .env.example          # Docker 실행용 환경변수 템플릿
 ```
 
 ## 기술 스택
@@ -26,11 +29,20 @@ AI-ledger/
 | 영역 | 기술 |
 | :--- | :--- |
 | **Backend** | Java 21, Spring Boot, Gradle, Spring Data JPA, Validation |
-| **Database** | H2 (로컬 개발), PostgreSQL (운영) |
+| **Database** | PostgreSQL 17 (Docker 영구 볼륨), H2 (로컬 개발) |
 | **LLM** | Google Gemini API (`gemini-3.5-flash-lite`) |
-| **Frontend** | React, TypeScript, Vite (PWA) |
+| **Frontend** | React, TypeScript, Vite (PWA), Nginx |
+| **Infra / CI** | Docker, Docker Compose, GitHub Actions |
 
 ## 버전 히스토리 (Changelog)
+
+### `v0.14.0` *(2026-12-23)*
+- **Docker + PostgreSQL 17 통합 구축 (`docker-compose.yml`)**: Named Volume(`ai_ledger_pgdata`)으로 컨테이너 재시작 후에도 가계부 데이터 영구 보존 + `pg_isready` 헬스체크 기반 순차 기동
+- **멀티스테이지 `Dockerfile` & Nginx 리버스 프록시**:
+  - `backend/Dockerfile`: Eclipse Temurin 21 JDK 빌드 → 경량 JRE non-root(`spring`) 실행 이미지 + `/api/health` 헬스체크
+  - `frontend/Dockerfile` + `nginx.conf`: Node 22 빌드 → Nginx 1.27 SPA 서빙 및 `/api/` → `http://backend:8080/api/` 리버스 프록시 (`http://localhost:3000` 단일 진입점)
+- **Spring Boot `postgres` 프로파일 & `DefaultCashAssetInitializer`**: 영구 DB에서 더미 데이터 없이도 기본 `현금` 자산 자동 생성, `/api/health` 및 `더보기 → 서버 상태`에 연결된 DB 엔진(`H2`/`PostgreSQL`) 표시
+- **GitHub Actions CI (`.github/workflows/ci.yml`)**: `main` 푸시/PR마다 백엔드 Gradle 테스트, 프론트엔드 빌드, 백엔드·프론트엔드 Docker 이미지 빌드 자동 검증
 
 ### `v0.13.0` *(2026-12-23)*
 - **예산 관리 기준 단일화 (`더보기 → 예산 설정`: `월별` vs `주별`) & `DELETE /api/budgets/all`**:
@@ -160,11 +172,30 @@ AI-ledger/
 | `PATCH` | `/api/cards/{id}` | 카드 정보 수정 |
 | `DELETE` | `/api/cards/{id}` | 카드 삭제 *(과거 거래 내역 보존)* |
 
+| `GET` | `/api/cards/bills` | 영업일 기준 신용카드 청구 내역 조회 |
+| `POST` | `/api/cards/{id}/pay` | 신용카드 대금 납부 처리 (할인·조정 금액 반영) |
+| `GET` / `PUT` / `DELETE` | `/api/budgets`, `/api/budgets/batch`, `/api/budgets/all` | 기간별 목표 예산 조회·저장·초기화 |
+| `GET` / `PUT` | `/api/budgets/categories`, `/api/budgets/categories/batch` | 카테고리별 예산 조회·일괄 저장 |
+
 ---
 
 ## 실행 방법
 
-### 1. Backend (Spring Boot)
+### 방법 A. Docker Compose (PostgreSQL 영구 저장 · 추천)
+1. `.env.example`을 복사해 `.env` 파일 생성 후 `GEMINI_API_KEY`와 DB 비밀번호 입력 (`.gitignore`로 보호됨)
+   ```bash
+   cp .env.example .env
+   ```
+2. 전체 스택(PostgreSQL + Backend + Frontend) 실행
+   ```bash
+   docker compose up -d --build
+   ```
+3. 접속 주소: `http://localhost:3000` *(Nginx가 `/api/*`를 백엔드 컨테이너로 자동 프록시)*
+4. 중지: `docker compose down` *(DB 볼륨 `ai_ledger_pgdata`는 유지됨)*
+
+### 방법 B. 로컬 개발 실행 (H2 인메모리 DB + 더미 데이터)
+
+#### 1. Backend (Spring Boot)
 1. 로컬 설정 파일 생성 후 `GEMINI_API_KEY` 입력 (`.gitignore`로 보호됨)
    ```bash
    cp backend/src/main/resources/application-local.yml.example backend/src/main/resources/application-local.yml
@@ -177,7 +208,7 @@ AI-ledger/
    ```
 3. 헬스체크: `GET http://localhost:8080/api/health`
 
-### 2. Frontend (React + Vite)
+#### 2. Frontend (React + Vite)
 ```bash
 cd frontend
 npm install

@@ -1,0 +1,20 @@
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://postgres:5432/ailedger}
+    driver-class-name: org.postgresql.Driver
+    username: ${DB_USERNAME:ailedger}
+    password: ${DB_PASSWORD:ailedger1234}
+  h2:
+    console:
+      enabled: false
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: false
+
+app:
+  seed-dummy-data: ${SEED_DUMMY_DATA:false}
+  ensure-default-cash: true

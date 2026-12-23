@@ -2297,6 +2297,10 @@ export function SettingsView({
             </dd>
           </div>
           <div>
+            <dt>데이터베이스</dt>
+            <dd>{health?.database ?? '-'}</dd>
+          </div>
+          <div>
             <dt>사용 중인 모델</dt>
             <dd>{health?.geminiModel ?? '-'}</dd>
           </div>
@@ -2319,7 +2323,7 @@ export function SettingsView({
         <div className="setting-row">
           <div className="setting-row-info">
             <strong>AI-ledger</strong>
-            <span>v0.9.0 · LLM 대화형 가계부</span>
+            <span>v0.14.0 · LLM 대화형 가계부</span>
           </div>
           <a
             href="https://github.com/wooseok94/AI-ledger"

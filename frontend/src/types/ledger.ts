@@ -234,6 +234,7 @@ export interface LedgerSummary {
 export interface HealthStatus {
   status: string;
   service: string;
+  database?: string;
   geminiModel: string;
   geminiConfigured: boolean;
   dailyUsed: number;

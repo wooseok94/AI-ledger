@@ -1,22 +1,24 @@
-# AI-ledger 아키텍처 & 기능 명세 (`v0.13.0`)
+# AI-ledger 아키텍처 & 기능 명세 (`v0.14.0`)
 
 ## 1. 시스템 개요
 
 **AI-ledger**는 채팅하듯 자연어로 지출·수입을 입력하면 Google Gemini API(`gemini-3.5-flash-lite`)가 거래 내역을 구조화해 저장하고, 보유 자산·카드·예산과 일별·주별·월별·년별 재정 통계를 함께 관리하는 **LLM 대화형 가계부**입니다.
 
 ```text
-[React + TypeScript PWA (Frontend)]
-        │  REST API (/api/*)
+[Browser / Mobile PWA]
+        │  http://localhost:3000
         ▼
-[Java 21 + Spring Boot (Backend)] ──▶ [Google Gemini API (Structured Output)]
-        │  Spring Data JPA
-        ▼
-[H2 (Local + DataSeeder) / PostgreSQL (Prod)]
+[Nginx 1.27 (frontend container)]
+   ├── /      ──▶ React + TypeScript SPA 정적 파일
+   └── /api/* ──▶ [Java 21 + Spring Boot (backend container)] ──▶ [Google Gemini API]
+                          │  Spring Data JPA (profile: postgres / default h2)
+                          ▼
+                  [PostgreSQL 17 (ai_ledger_pgdata volume) / H2 Local]
 ```
 
 ---
 
-## 2. 핵심 사용자 플로우 (`v0.13.0` 구현 기준)
+## 2. 핵심 사용자 플로우 (`v0.14.0` 구현 기준)
 
 ### 2-1. 하단 5버튼 네비게이션 (`가계부` · `자산` · `+` · `예산` · `더보기`)
 - **`가계부` 탭**:
@@ -86,11 +88,11 @@
 
 ---
 
-## 4. REST API 명세 (`v0.13.0`)
+## 4. REST API 명세 (`v0.14.0`)
 
 | Method | Path | 설명 |
 | :--- | :--- | :--- |
-| `GET` | `/api/health` | 서버 상태, Gemini 모델명, 일일 사용량/남은 가능량/누적 토큰 조회 |
+| `GET` | `/api/health` | 서버 상태, 연결 DB 엔진(`H2`/`PostgreSQL`), Gemini 모델명, 일일 사용량/남은 가능량/누적 토큰 조회 |
 | `POST` | `/api/ledger/parse` | 자연어 문장 + 커스텀 카테고리/결제수단 컨텍스트 → 거래 항목 후보 JSON 파싱 |
 | `POST` | `/api/ledger/entries` | 거래 항목 단건/다건 저장 *(체크카드·계좌·페이·현금·수입 자동 잔액 반영, 신용카드는 제외)* |
 | `GET` | `/api/ledger/entries?period=DAILY\|WEEKLY\|MONTHLY\|YEARLY` | 기간별 거래 내역 조회 |

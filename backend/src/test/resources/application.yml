@@ -1,2 +1,3 @@
 app:
   seed-dummy-data: false
+  ensure-default-cash: false
