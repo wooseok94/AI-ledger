@@ -654,13 +654,6 @@ export default function App() {
           </div>
         )}
 
-        {toastMessage && (
-          <div className="banner success" role="status">
-            <CheckCircle2 size={16} />
-            <span>{toastMessage}</span>
-          </div>
-        )}
-
         {activeTab === 'stats' && (
           <>
             <StatsDashboard
@@ -797,6 +790,13 @@ export default function App() {
         onParse={handleParse}
         onSaveDrafts={handleSaveDrafts}
       />
+
+      {toastMessage && (
+        <div className="floating-toast" role="status" aria-live="polite">
+          <CheckCircle2 size={16} />
+          <span>{toastMessage}</span>
+        </div>
+      )}
 
       <BottomNav
         activeTab={activeTab}

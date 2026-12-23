@@ -98,6 +98,121 @@ function formatBillingPeriodSummary(card: CardItem): string | null {
   return `매월 ${payDay}일 결제 · ${sOff} ${sDay}일 ~ ${eOff} ${eDay}`;
 }
 
+function SplitStylePreview({ style }: { style: ExpenseSplitStyle }) {
+  if (style === 'integrated') {
+    return (
+      <div className="split-mini-preview mini-hero" aria-hidden="true">
+        <div className="mini-inner-box">
+          <div className="mini-row-between">
+            <span className="mini-dot-label">지출</span>
+            <span className="mini-bar-text" />
+          </div>
+          <div className="mini-track">
+            <span className="mini-fill regular" style={{ width: '36%' }} />
+            <span className="mini-fill credit" style={{ width: '64%' }} />
+          </div>
+          <div className="mini-pill-pair">
+            <span className="mini-pill regular">현금·직불</span>
+            <span className="mini-pill credit">신용</span>
+          </div>
+        </div>
+        <div className="mini-income-strip">
+          <span>수입</span>
+          <span className="mini-bar-text short" />
+        </div>
+      </div>
+    );
+  }
+
+  if (style === 'separate-card') {
+    return (
+      <div className="split-mini-preview mini-separate" aria-hidden="true">
+        <div className="mini-hero-compact">
+          <span>지출</span>
+          <span className="mini-divider" />
+          <span>수입</span>
+        </div>
+        <div className="mini-white-box">
+          <div className="mini-track light">
+            <span className="mini-fill regular" style={{ width: '36%' }} />
+            <span className="mini-fill credit" style={{ width: '64%' }} />
+          </div>
+          <div className="mini-tile-pair">
+            <span className="mini-tile regular">현금·직불</span>
+            <span className="mini-tile credit">신용</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (style === 'donut') {
+    return (
+      <div className="split-mini-preview mini-hero" aria-hidden="true">
+        <div className="mini-split-top">
+          <span>지출</span>
+          <span className="mini-divider" />
+          <span>수입</span>
+        </div>
+        <div className="mini-donut-row">
+          <svg width="34" height="34" viewBox="0 0 36 36" className="mini-donut-svg">
+            <circle cx="18" cy="18" r="13" fill="none" stroke="rgba(255,255,255,0.2)" strokeWidth="5" />
+            <circle
+              cx="18"
+              cy="18"
+              r="13"
+              fill="none"
+              stroke="#34d399"
+              strokeWidth="5"
+              strokeDasharray="29 82"
+            />
+            <circle
+              cx="18"
+              cy="18"
+              r="13"
+              fill="none"
+              stroke="#fbbf24"
+              strokeWidth="5"
+              strokeDasharray="53 82"
+              strokeDashoffset="-29"
+            />
+          </svg>
+          <div className="mini-donut-lines">
+            <span>
+              <i className="split-dot regular" /> 현금·직불
+            </span>
+            <span>
+              <i className="split-dot credit" /> 신용
+            </span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="split-mini-preview mini-hero" aria-hidden="true">
+      <div className="mini-split-top">
+        <span>지출</span>
+        <span className="mini-divider" />
+        <span>수입</span>
+      </div>
+      <div className="mini-bold-track">
+        <span className="mini-bold-seg regular" style={{ width: '36%' }}>
+          36%
+        </span>
+        <span className="mini-bold-seg credit" style={{ width: '64%' }}>
+          64%
+        </span>
+      </div>
+      <div className="mini-row-between mini-bold-foot">
+        <span className="regular">현금·직불</span>
+        <span className="credit">신용</span>
+      </div>
+    </div>
+  );
+}
+
 function formatHistoryTime(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
@@ -1621,11 +1736,12 @@ export function SettingsView({
                   className={`split-style-card ${active ? 'active' : ''}`}
                   onClick={() => onSaveSettings({ ...settings, expenseSplitStyle: opt.value })}
                 >
+                  <SplitStylePreview style={opt.value} />
                   <div className="split-style-top">
                     <strong>{opt.title}</strong>
                     {active && <Check size={14} />}
                   </div>
-                  <span>{opt.desc}</span>
+                  <span className="split-style-desc">{opt.desc}</span>
                 </button>
               );
             })}

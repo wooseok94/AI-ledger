@@ -87,7 +87,7 @@ public class DataSeeder implements ApplicationRunner {
 				new AssetBalanceHistory(kakaoPay.getId(), 160_000L, 145_000L, "자동충전 차액 조정")));
 
 		cardRepository.saveAll(List.of(
-				new Card(CardType.CREDIT, "현대카드", shinhan.getId(), 25, -1, 1, -1, 0, "생활비 주력 신용카드"),
+				new Card(CardType.CREDIT, "현대카드", shinhan.getId(), 20, -1, 1, -1, 0, "생활비 주력 신용카드"),
 				new Card(CardType.CHECK, "카카오뱅크 체크", kakaoBank.getId(), "교통·소액 결제용")));
 
 		LocalDate today = LocalDate.now(KOREA_ZONE);

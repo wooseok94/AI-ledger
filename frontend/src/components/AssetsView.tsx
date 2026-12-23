@@ -21,7 +21,7 @@ import {
   type CreditCardBill,
   type LedgerEntry,
 } from '../types/ledger';
-import { formatKoreanDate, formatWon } from '../utils/format';
+import { formatKoreanDate, formatWon, getTodayIso } from '../utils/format';
 
 interface AssetsViewProps {
   assetOverview: AssetOverview | null;
@@ -62,6 +62,15 @@ function formatTimestamp(iso: string): string {
   return `${m}월 ${d}일 ${hh}:${mm}`;
 }
 
+function toLocalIsoDate(isoTimestamp: string): string {
+  const date = new Date(isoTimestamp);
+  if (Number.isNaN(date.getTime())) return isoTimestamp.slice(0, 10);
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 export function AssetsView({
   assetOverview,
   creditCardBills,
@@ -77,6 +86,10 @@ export function AssetsView({
   // Editable actual payment amounts per credit card bill (supports card discounts/cashback)
   const [billPayInputs, setBillPayInputs] = useState<Record<string, string>>({});
   const [payingBillKey, setPayingBillKey] = useState<string | null>(null);
+  const [confirmPayTarget, setConfirmPayTarget] = useState<{
+    bill: CreditCardBill;
+    amount: number;
+  } | null>(null);
 
   useEffect(() => {
     setBillPayInputs((prev) => {
@@ -336,6 +349,28 @@ export function AssetsView({
 
   const visibleTotal = visibleAssets.reduce((sum, a) => sum + a.balance, 0);
 
+  // Show credit card bills ONLY when:
+  // 1) The card's linked account belongs to the currently visible assets of this tab
+  // 2) Today >= business-day-adjusted payment date
+  // 3) If already paid, hide starting the day after payment (today > paidDate)
+  const todayIso = getTodayIso();
+  const visibleAssetIds = new Set(visibleAssets.map((a) => a.id));
+  const visibleCreditBills = creditCardBills.filter((bill) => {
+    if (!bill.linkedAssetId || !visibleAssetIds.has(bill.linkedAssetId)) {
+      return false;
+    }
+    if (todayIso < bill.adjustedPaymentDate) {
+      return false;
+    }
+    if (bill.paid && bill.paidAt) {
+      const paidDateIso = toLocalIsoDate(bill.paidAt);
+      if (todayIso > paidDateIso) {
+        return false;
+      }
+    }
+    return true;
+  });
+
   const heroLabel =
     activeTab === 'ALL'
       ? `총 보유 자산 (${visibleAssets.length}개)`
@@ -458,7 +493,7 @@ export function AssetsView({
       </section>
 
       {/* Credit Card Bills Section */}
-      {creditCardBills.length > 0 && (
+      {visibleCreditBills.length > 0 && (
         <section className="card" aria-label="신용카드 결제 예정">
           <div className="card-header">
             <div className="card-title-row">
@@ -469,7 +504,7 @@ export function AssetsView({
           </div>
 
           <ul className="credit-bill-list">
-            {creditCardBills.map((bill) => {
+            {visibleCreditBills.map((bill) => {
               const key = `${bill.cardId}:${bill.billingMonth}`;
               const rawVal = billPayInputs[key] ?? String(bill.billedAmount);
               const numericPaid = Number(rawVal.replace(/[^\d]/g, '')) || 0;
@@ -541,22 +576,12 @@ export function AssetsView({
                             type="button"
                             className="btn btn-primary btn-sm"
                             disabled={isPaying || !bill.linkedAssetId}
-                            onClick={async () => {
-                              if (
-                                !window.confirm(
-                                  `${bill.cardName} ${bill.billingMonth} 카드대금 ${formatWon(numericPaid)}을(를) "${bill.linkedAssetName}" 계좌에서 차감하여 납부 처리할까요?`
-                                )
-                              ) {
-                                return;
-                              }
-                              setPayingBillKey(key);
-                              await onPayCreditCardBill(
-                                bill.cardId,
-                                bill.billingMonth,
-                                numericPaid
-                              );
-                              setPayingBillKey(null);
-                            }}
+                            onClick={() =>
+                              setConfirmPayTarget({
+                                bill,
+                                amount: numericPaid,
+                              })
+                            }
                           >
                             <Check size={14} />
                             <span>{isPaying ? '처리 중' : '납부'}</span>
@@ -578,6 +603,107 @@ export function AssetsView({
           </ul>
         </section>
       )}
+
+      {/* In-App Confirm Dialog for Credit Card Bill Payment */}
+      <div
+        className={`confirm-overlay ${confirmPayTarget ? 'open' : ''}`}
+        aria-hidden={!confirmPayTarget}
+        onClick={(e) => {
+          if (e.target === e.currentTarget && !payingBillKey) {
+            setConfirmPayTarget(null);
+          }
+        }}
+      >
+        {confirmPayTarget && (
+          <div
+            className="confirm-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="카드대금 납부 확인"
+          >
+            <div className="confirm-modal-head">
+              <span className="confirm-modal-icon">
+                <CreditCard size={18} />
+              </span>
+              <div>
+                <h3>카드대금 납부 확인</h3>
+                <p>
+                  {confirmPayTarget.bill.cardName} · {confirmPayTarget.bill.billingMonth} 청구분
+                </p>
+              </div>
+            </div>
+
+            <dl className="confirm-modal-dl">
+              <div>
+                <dt>출금 계좌</dt>
+                <dd>{confirmPayTarget.bill.linkedAssetName ?? '-'}</dd>
+              </div>
+              <div>
+                <dt>집계 금액</dt>
+                <dd>{formatWon(confirmPayTarget.bill.billedAmount)}</dd>
+              </div>
+              <div>
+                <dt>실제 납부 금액</dt>
+                <dd className="highlight">{formatWon(confirmPayTarget.amount)}</dd>
+              </div>
+              {confirmPayTarget.bill.billedAmount !== confirmPayTarget.amount && (
+                <div>
+                  <dt>할인 · 조정</dt>
+                  <dd
+                    className={
+                      confirmPayTarget.bill.billedAmount > confirmPayTarget.amount
+                        ? 'income'
+                        : 'expense'
+                    }
+                  >
+                    {confirmPayTarget.bill.billedAmount > confirmPayTarget.amount
+                      ? `-${formatWon(
+                          confirmPayTarget.bill.billedAmount - confirmPayTarget.amount
+                        )}`
+                      : `+${formatWon(
+                          confirmPayTarget.amount - confirmPayTarget.bill.billedAmount
+                        )}`}
+                  </dd>
+                </div>
+              )}
+            </dl>
+
+            <p className="confirm-modal-note">
+              납부 확정 시 연결된 계좌 잔액에서 위 금액이 차감되며, 완료 후 다음 날부터 목록에서
+              자동으로 숨겨집니다.
+            </p>
+
+            <div className="confirm-modal-actions">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={Boolean(payingBillKey)}
+                onClick={() => setConfirmPayTarget(null)}
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={Boolean(payingBillKey)}
+                onClick={async () => {
+                  const { bill, amount } = confirmPayTarget;
+                  const key = `${bill.cardId}:${bill.billingMonth}`;
+                  setPayingBillKey(key);
+                  const ok = await onPayCreditCardBill(bill.cardId, bill.billingMonth, amount);
+                  setPayingBillKey(null);
+                  if (ok) {
+                    setConfirmPayTarget(null);
+                  }
+                }}
+              >
+                <Check size={15} />
+                <span>{payingBillKey ? '처리 중...' : '납부 확정'}</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* Bottom Sheet Popup for Primary Asset Selection */}
       <div
