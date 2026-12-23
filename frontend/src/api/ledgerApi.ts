@@ -241,4 +241,10 @@ export const ledgerApi = {
       body: JSON.stringify({ budgets }),
     });
   },
+
+  deleteAllBudgets(): Promise<void> {
+    return request<void>('/api/budgets/all', {
+      method: 'DELETE',
+    });
+  },
 };

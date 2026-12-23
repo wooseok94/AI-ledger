@@ -21,7 +21,13 @@ import {
   type CreditCardBill,
   type LedgerEntry,
 } from '../types/ledger';
-import { formatKoreanDate, formatWon, getTodayIso } from '../utils/format';
+import {
+  formatKoreanDate,
+  formatNumberInput,
+  formatWon,
+  getTodayIso,
+  parseNumberInput,
+} from '../utils/format';
 
 interface AssetsViewProps {
   assetOverview: AssetOverview | null;
@@ -97,7 +103,7 @@ export function AssetsView({
       for (const bill of creditCardBills) {
         const key = `${bill.cardId}:${bill.billingMonth}`;
         if (next[key] === undefined) {
-          next[key] = String(bill.billedAmount);
+          next[key] = formatNumberInput(bill.billedAmount);
         }
       }
       return next;
@@ -506,8 +512,8 @@ export function AssetsView({
           <ul className="credit-bill-list">
             {visibleCreditBills.map((bill) => {
               const key = `${bill.cardId}:${bill.billingMonth}`;
-              const rawVal = billPayInputs[key] ?? String(bill.billedAmount);
-              const numericPaid = Number(rawVal.replace(/[^\d]/g, '')) || 0;
+              const rawVal = billPayInputs[key] ?? formatNumberInput(bill.billedAmount);
+              const numericPaid = parseNumberInput(rawVal);
               const diff = bill.billedAmount - numericPaid;
               const isPaying = payingBillKey === key;
 
@@ -557,24 +563,24 @@ export function AssetsView({
                     </div>
                   ) : (
                     <div className="credit-bill-pay-box">
-                      <label className="field credit-bill-input-field">
+                      <div className="field credit-bill-input-field">
                         <span>실제 납부 금액 (할인·혜택 반영 수정 가능)</span>
                         <div className="credit-bill-action-row">
                           <input
-                            type="number"
-                            min={0}
-                            step={100}
+                            type="text"
+                            inputMode="numeric"
+                            placeholder="0"
                             value={rawVal}
                             onChange={(e) =>
                               setBillPayInputs((prev) => ({
                                 ...prev,
-                                [key]: e.target.value,
+                                [key]: formatNumberInput(e.target.value),
                               }))
                             }
                           />
                           <button
                             type="button"
-                            className="btn btn-primary btn-sm"
+                            className="btn btn-primary btn-sm credit-pay-btn"
                             disabled={isPaying || !bill.linkedAssetId}
                             onClick={() =>
                               setConfirmPayTarget({
@@ -587,7 +593,7 @@ export function AssetsView({
                             <span>{isPaying ? '처리 중' : '납부'}</span>
                           </button>
                         </div>
-                      </label>
+                      </div>
                       {diff !== 0 && (
                         <p className={`credit-bill-diff ${diff > 0 ? 'discount' : 'extra'}`}>
                           {diff > 0

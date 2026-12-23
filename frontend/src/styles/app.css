@@ -1272,7 +1272,7 @@ body {
   gap: 0.22rem;
 }
 
-.field span {
+.field > span {
   font-size: 0.72rem;
   font-weight: 600;
   color: var(--text-secondary);
@@ -3062,16 +3062,16 @@ html.dark .adj-badge {
   font-weight: 800;
 }
 
-/* Settings: Expense Split Style Picker */
+/* Settings: Expense Split Style Picker (1-column full-size real preview) */
 .split-style-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.5rem;
+  grid-template-columns: 1fr;
+  gap: 0.85rem;
 }
 
 .split-style-card {
-  padding: 0.7rem 0.78rem;
-  border-radius: 12px;
+  padding: 0.82rem;
+  border-radius: 16px;
   border: 1.5px solid var(--border);
   background: var(--surface-subtle);
   color: var(--text);
@@ -3080,7 +3080,7 @@ html.dark .adj-badge {
   cursor: pointer;
   display: flex;
   flex-direction: column;
-  gap: 0.24rem;
+  gap: 0.42rem;
   transition: all 0.15s ease;
 }
 
@@ -3091,13 +3091,14 @@ html.dark .adj-badge {
 .split-style-card.active {
   border-color: var(--primary);
   background: var(--primary-soft);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 18%, transparent);
 }
 
 .split-style-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 0.84rem;
+  font-size: 0.88rem;
   color: var(--text);
 }
 
@@ -3105,10 +3106,10 @@ html.dark .adj-badge {
   color: var(--primary);
 }
 
-.split-style-card span {
-  font-size: 0.72rem;
+.split-style-card > .split-style-desc {
+  font-size: 0.75rem;
   color: var(--text-muted);
-  line-height: 1.35;
+  line-height: 1.4;
 }
 
 /* Card Billing Form & Credit Card Bill Cards */
@@ -3652,4 +3653,82 @@ html.dark .floating-toast svg {
   display: grid;
   grid-template-columns: 1fr 1.25fr;
   gap: 0.5rem;
+}
+
+/* v0.13.0 realistic 1-col style previews, crisp white pay button, budget mode settings */
+.credit-pay-btn,
+.credit-pay-btn span,
+.credit-pay-btn svg {
+  color: #ffffff;
+}
+
+.style-real-preview {
+  width: 100%;
+  pointer-events: none;
+  margin-bottom: 0.2rem;
+}
+
+.preview-hero-card {
+  padding: 0.95rem 1rem;
+  border-radius: 16px;
+}
+
+.separate-preview-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.preview-separate-box {
+  padding: 0.8rem 0.9rem;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.preview-separate-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.55rem;
+  font-size: 0.82rem;
+}
+
+.preview-separate-head strong {
+  color: var(--text);
+  font-weight: 800;
+}
+
+.preview-separate-head span {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.budget-warning-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  padding: 0.75rem 0.85rem;
+  border-radius: 12px;
+  background: var(--expense-soft);
+  color: var(--expense);
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
+.budget-warning-box svg {
+  flex-shrink: 0;
+  margin-top: 0.1rem;
+}
+
+.budget-mode-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.65rem;
+}
+
+.confirm-modal-icon.danger {
+  background: var(--expense-soft);
+  color: var(--expense);
 }

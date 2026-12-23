@@ -13,6 +13,7 @@ import type {
   AppSettings,
   Asset,
   AssetOverview,
+  BudgetMode,
   BudgetUpsertPayload,
   CardItem,
   CategoryBudgetUpsertPayload,
@@ -597,6 +598,23 @@ export default function App() {
     }
   }
 
+  async function handleChangeBudgetMode(nextMode: BudgetMode): Promise<boolean> {
+    setErrorMessage(null);
+    try {
+      await ledgerApi.deleteAllBudgets();
+      setBudgetMap({});
+      setCategoryBudgetMap({});
+      setSettings((prev) => ({ ...prev, budgetMode: nextMode }));
+      showToast(
+        `기존 예산을 초기화하고 ${nextMode === 'MONTHLY' ? '월별' : '주별'} 예산으로 변경했습니다.`
+      );
+      return true;
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : '예산 기준 변경에 실패했습니다.');
+      return false;
+    }
+  }
+
   function handleReuseHistory(rawInput: string) {
     setComposerDraft({
       message: rawInput,
@@ -663,6 +681,7 @@ export default function App() {
               selectedMonth={selectedMonth}
               summary={summary}
               budgetMap={budgetMap}
+              budgetMode={settings.budgetMode}
               showNetBalance={settings.showNetBalance}
               showBudgetInStats={settings.showBudgetInStats}
               expenseSplitStyle={settings.expenseSplitStyle}
@@ -734,6 +753,7 @@ export default function App() {
 
         {activeTab === 'budget' && (
           <BudgetView
+            budgetMode={settings.budgetMode}
             budgetMap={budgetMap}
             categoryBudgetMap={categoryBudgetMap}
             expenseCategories={settings.expenseCategories}
@@ -753,6 +773,7 @@ export default function App() {
             assetOverview={assetOverview}
             onChangeSection={setMoreSection}
             onSaveSettings={handleSaveSettings}
+            onChangeBudgetMode={handleChangeBudgetMode}
             onAddCategory={handleAddCategory}
             onRemoveCategories={handleRemoveCategories}
             onCreateAsset={handleCreateAsset}

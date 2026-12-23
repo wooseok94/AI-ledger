@@ -2,6 +2,7 @@ import {
   DEFAULT_EXPENSE_CATEGORIES,
   DEFAULT_INCOME_CATEGORIES,
   type AppSettings,
+  type BudgetMode,
   type ComposerDraftState,
   type ExpenseSplitStyle,
   type InputHistoryItem,
@@ -27,6 +28,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   expenseCategories: [...DEFAULT_EXPENSE_CATEGORIES],
   incomeCategories: [...DEFAULT_INCOME_CATEGORIES],
   defaultStatsPeriod: 'MONTHLY',
+  budgetMode: 'MONTHLY',
   showNetBalance: true,
   showBudgetInStats: true,
   expenseSplitStyle: 'integrated',
@@ -61,6 +63,10 @@ function safePeriod(val: unknown): StatsPeriod {
     return val;
   }
   return 'MONTHLY';
+}
+
+function safeBudgetMode(val: unknown): BudgetMode {
+  return val === 'WEEKLY' ? 'WEEKLY' : 'MONTHLY';
 }
 
 function safeSplitStyle(val: unknown): ExpenseSplitStyle {
@@ -102,6 +108,7 @@ export function loadSettings(): AppSettings {
       expenseCategories: normalizeStringList(parsed.expenseCategories, DEFAULT_EXPENSE_CATEGORIES),
       incomeCategories: normalizeStringList(parsed.incomeCategories, DEFAULT_INCOME_CATEGORIES),
       defaultStatsPeriod: safePeriod(parsed.defaultStatsPeriod),
+      budgetMode: safeBudgetMode(parsed.budgetMode),
       showNetBalance: parsed.showNetBalance !== false,
       showBudgetInStats: parsed.showBudgetInStats !== false,
       expenseSplitStyle: safeSplitStyle(parsed.expenseSplitStyle),

@@ -1,5 +1,6 @@
 export type TransactionType = 'EXPENSE' | 'INCOME';
 export type StatsPeriod = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY';
+export type BudgetMode = 'MONTHLY' | 'WEEKLY';
 export type ActiveTab = 'stats' | 'assets' | 'budget' | 'more';
 export type MoreSection =
   | 'menu'
@@ -7,6 +8,7 @@ export type MoreSection =
   | 'cards'
   | 'payments'
   | 'categories'
+  | 'budget-settings'
   | 'stats-settings'
   | 'history';
 
@@ -259,6 +261,7 @@ export interface AppSettings {
   expenseCategories: string[];
   incomeCategories: string[];
   defaultStatsPeriod: StatsPeriod;
+  budgetMode: BudgetMode;
   showNetBalance: boolean;
   showBudgetInStats: boolean;
   expenseSplitStyle: ExpenseSplitStyle;

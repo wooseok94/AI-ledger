@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import {
+  AlertTriangle,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -16,6 +17,9 @@ import {
   Sun,
   Tag,
   Trash2,
+  TrendingDown,
+  TrendingUp,
+  Wallet,
   WalletCards,
   X,
 } from 'lucide-react';
@@ -26,6 +30,7 @@ import {
   type Asset,
   type AssetOverview,
   type AssetType,
+  type BudgetMode,
   type CardItem,
   type CardType,
   type CreateAssetPayload,
@@ -39,7 +44,7 @@ import {
   type UpdateAssetPayload,
   type UpdateCardPayload,
 } from '../types/ledger';
-import { formatWon } from '../utils/format';
+import { formatNumberInput, formatWon, parseNumberInput } from '../utils/format';
 
 interface SettingsViewProps {
   section: MoreSection;
@@ -52,6 +57,7 @@ interface SettingsViewProps {
   assetOverview: AssetOverview | null;
   onChangeSection: (section: MoreSection) => void;
   onSaveSettings: (next: AppSettings) => void;
+  onChangeBudgetMode: (mode: BudgetMode) => Promise<boolean>;
   onAddCategory: (type: TransactionType, name: string) => void;
   onRemoveCategories: (type: TransactionType, names: string[]) => void;
   onCreateAsset: (payload: CreateAssetPayload) => Promise<Asset | null>;
@@ -99,26 +105,53 @@ function formatBillingPeriodSummary(card: CardItem): string | null {
 }
 
 function SplitStylePreview({ style }: { style: ExpenseSplitStyle }) {
+  const donutRadius = 26;
+  const donutCircumference = 2 * Math.PI * donutRadius;
+  const regularStroke = 0.32 * donutCircumference;
+  const creditStroke = 0.68 * donutCircumference;
+
   if (style === 'integrated') {
     return (
-      <div className="split-mini-preview mini-hero" aria-hidden="true">
-        <div className="mini-inner-box">
-          <div className="mini-row-between">
-            <span className="mini-dot-label">지출</span>
-            <span className="mini-bar-text" />
+      <div className="style-real-preview" aria-hidden="true">
+        <div className="finance-hero preview-hero-card">
+          <div className="hero-integrated-stack">
+            <div className="hero-integrated-expense">
+              <div className="hero-integrated-top">
+                <span className="hero-metric-label">
+                  <TrendingDown size={13} className="metric-icon expense-light" />
+                  지출
+                </span>
+                <strong className="hero-integrated-total">482,000원</strong>
+              </div>
+              <div className="dual-ratio-track">
+                <div className="dual-ratio-regular" style={{ width: '32%' }} />
+                <div className="dual-ratio-credit" style={{ width: '68%' }} />
+              </div>
+              <div className="hero-integrated-pills">
+                <div className="hero-split-pill regular">
+                  <span className="split-item">
+                    <i className="split-dot regular" />
+                    현금·직불 32%
+                  </span>
+                  <strong>156,000원</strong>
+                </div>
+                <div className="hero-split-pill credit">
+                  <span className="split-item">
+                    <i className="split-dot credit" />
+                    신용 68%
+                  </span>
+                  <strong>326,000원</strong>
+                </div>
+              </div>
+            </div>
+            <div className="hero-income-strip">
+              <span className="hero-metric-label">
+                <TrendingUp size={13} className="metric-icon income-light" />
+                수입
+              </span>
+              <strong>3,265,000원</strong>
+            </div>
           </div>
-          <div className="mini-track">
-            <span className="mini-fill regular" style={{ width: '36%' }} />
-            <span className="mini-fill credit" style={{ width: '64%' }} />
-          </div>
-          <div className="mini-pill-pair">
-            <span className="mini-pill regular">현금·직불</span>
-            <span className="mini-pill credit">신용</span>
-          </div>
-        </div>
-        <div className="mini-income-strip">
-          <span>수입</span>
-          <span className="mini-bar-text short" />
         </div>
       </div>
     );
@@ -126,20 +159,45 @@ function SplitStylePreview({ style }: { style: ExpenseSplitStyle }) {
 
   if (style === 'separate-card') {
     return (
-      <div className="split-mini-preview mini-separate" aria-hidden="true">
-        <div className="mini-hero-compact">
-          <span>지출</span>
-          <span className="mini-divider" />
-          <span>수입</span>
-        </div>
-        <div className="mini-white-box">
-          <div className="mini-track light">
-            <span className="mini-fill regular" style={{ width: '36%' }} />
-            <span className="mini-fill credit" style={{ width: '64%' }} />
+      <div className="style-real-preview separate-preview-stack" aria-hidden="true">
+        <div className="finance-hero preview-hero-card">
+          <div className="hero-split">
+            <div className="hero-metric">
+              <span className="hero-metric-label">
+                <TrendingDown size={13} className="metric-icon expense-light" />
+                지출
+              </span>
+              <strong>482,000원</strong>
+            </div>
+            <div className="hero-divider" />
+            <div className="hero-metric">
+              <span className="hero-metric-label">
+                <TrendingUp size={13} className="metric-icon income-light" />
+                수입
+              </span>
+              <strong>3,265,000원</strong>
+            </div>
           </div>
-          <div className="mini-tile-pair">
-            <span className="mini-tile regular">현금·직불</span>
-            <span className="mini-tile credit">신용</span>
+        </div>
+
+        <div className="preview-separate-box">
+          <div className="preview-separate-head">
+            <strong>지출 결제 구성</strong>
+            <span>총 482,000원</span>
+          </div>
+          <div className="separate-ratio-track">
+            <div className="separate-ratio-regular" style={{ width: '32%' }} />
+            <div className="separate-ratio-credit" style={{ width: '68%' }} />
+          </div>
+          <div className="separate-split-grid">
+            <div className="separate-split-tile regular">
+              <span>현금·직불 (32%)</span>
+              <strong>156,000원</strong>
+            </div>
+            <div className="separate-split-tile credit">
+              <span>신용 (68%)</span>
+              <strong>326,000원</strong>
+            </div>
           </div>
         </div>
       </div>
@@ -148,42 +206,80 @@ function SplitStylePreview({ style }: { style: ExpenseSplitStyle }) {
 
   if (style === 'donut') {
     return (
-      <div className="split-mini-preview mini-hero" aria-hidden="true">
-        <div className="mini-split-top">
-          <span>지출</span>
-          <span className="mini-divider" />
-          <span>수입</span>
-        </div>
-        <div className="mini-donut-row">
-          <svg width="34" height="34" viewBox="0 0 36 36" className="mini-donut-svg">
-            <circle cx="18" cy="18" r="13" fill="none" stroke="rgba(255,255,255,0.2)" strokeWidth="5" />
-            <circle
-              cx="18"
-              cy="18"
-              r="13"
-              fill="none"
-              stroke="#34d399"
-              strokeWidth="5"
-              strokeDasharray="29 82"
-            />
-            <circle
-              cx="18"
-              cy="18"
-              r="13"
-              fill="none"
-              stroke="#fbbf24"
-              strokeWidth="5"
-              strokeDasharray="53 82"
-              strokeDashoffset="-29"
-            />
-          </svg>
-          <div className="mini-donut-lines">
-            <span>
-              <i className="split-dot regular" /> 현금·직불
-            </span>
-            <span>
-              <i className="split-dot credit" /> 신용
-            </span>
+      <div className="style-real-preview" aria-hidden="true">
+        <div className="finance-hero preview-hero-card">
+          <div className="hero-split">
+            <div className="hero-metric">
+              <span className="hero-metric-label">
+                <TrendingDown size={13} className="metric-icon expense-light" />
+                지출
+              </span>
+              <strong>482,000원</strong>
+            </div>
+            <div className="hero-divider" />
+            <div className="hero-metric">
+              <span className="hero-metric-label">
+                <TrendingUp size={13} className="metric-icon income-light" />
+                수입
+              </span>
+              <strong>3,265,000원</strong>
+            </div>
+          </div>
+
+          <div className="hero-donut-box">
+            <div className="hero-donut-wrap">
+              <svg width="68" height="68" viewBox="0 0 68 68" className="hero-donut-svg">
+                <circle
+                  cx="34"
+                  cy="34"
+                  r={donutRadius}
+                  fill="none"
+                  stroke="rgba(255,255,255,0.18)"
+                  strokeWidth="9"
+                />
+                <circle
+                  cx="34"
+                  cy="34"
+                  r={donutRadius}
+                  fill="none"
+                  stroke="#34d399"
+                  strokeWidth="9"
+                  strokeDasharray={`${regularStroke} ${donutCircumference}`}
+                />
+                <circle
+                  cx="34"
+                  cy="34"
+                  r={donutRadius}
+                  fill="none"
+                  stroke="#fbbf24"
+                  strokeWidth="9"
+                  strokeDasharray={`${creditStroke} ${donutCircumference}`}
+                  strokeDashoffset={-regularStroke}
+                />
+              </svg>
+              <span className="hero-donut-center">지출</span>
+            </div>
+
+            <div className="hero-donut-legend">
+              <div className="hero-donut-row">
+                <span className="split-item">
+                  <i className="split-dot regular" />
+                  현금·직불
+                </span>
+                <strong>
+                  156,000원 <small>(32%)</small>
+                </strong>
+              </div>
+              <div className="hero-donut-row">
+                <span className="split-item">
+                  <i className="split-dot credit" />
+                  신용
+                </span>
+                <strong>
+                  326,000원 <small>(68%)</small>
+                </strong>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -191,23 +287,46 @@ function SplitStylePreview({ style }: { style: ExpenseSplitStyle }) {
   }
 
   return (
-    <div className="split-mini-preview mini-hero" aria-hidden="true">
-      <div className="mini-split-top">
-        <span>지출</span>
-        <span className="mini-divider" />
-        <span>수입</span>
-      </div>
-      <div className="mini-bold-track">
-        <span className="mini-bold-seg regular" style={{ width: '36%' }}>
-          36%
-        </span>
-        <span className="mini-bold-seg credit" style={{ width: '64%' }}>
-          64%
-        </span>
-      </div>
-      <div className="mini-row-between mini-bold-foot">
-        <span className="regular">현금·직불</span>
-        <span className="credit">신용</span>
+    <div className="style-real-preview" aria-hidden="true">
+      <div className="finance-hero preview-hero-card">
+        <div className="hero-split">
+          <div className="hero-metric">
+            <span className="hero-metric-label">
+              <TrendingDown size={13} className="metric-icon expense-light" />
+              지출
+            </span>
+            <strong>482,000원</strong>
+          </div>
+          <div className="hero-divider" />
+          <div className="hero-metric">
+            <span className="hero-metric-label">
+              <TrendingUp size={13} className="metric-icon income-light" />
+              수입
+            </span>
+            <strong>3,265,000원</strong>
+          </div>
+        </div>
+
+        <div className="hero-bold-split">
+          <div className="bold-ratio-track">
+            <div className="bold-ratio-seg regular" style={{ width: '32%' }}>
+              32%
+            </div>
+            <div className="bold-ratio-seg credit" style={{ width: '68%' }}>
+              68%
+            </div>
+          </div>
+          <div className="bold-split-labels">
+            <div>
+              <span className="bold-label-tag regular">현금·직불</span>
+              <strong>156,000원</strong>
+            </div>
+            <div className="align-right">
+              <span className="bold-label-tag credit">신용</span>
+              <strong>326,000원</strong>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -248,6 +367,7 @@ export function SettingsView({
   assetOverview,
   onChangeSection,
   onSaveSettings,
+  onChangeBudgetMode,
   onAddCategory,
   onRemoveCategories,
   onCreateAsset,
@@ -297,6 +417,10 @@ export function SettingsView({
   const [newCategory, setNewCategory] = useState('');
   const [deletingCategories, setDeletingCategories] = useState(false);
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
+
+  // Budget mode switch confirmation state
+  const [pendingBudgetMode, setPendingBudgetMode] = useState<BudgetMode | null>(null);
+  const [switchingBudgetMode, setSwitchingBudgetMode] = useState(false);
 
   function goBackToMenu() {
     setAddingAsset(false);
@@ -514,14 +638,18 @@ export function SettingsView({
                           <span>잔액 (원)</span>
                           <div className="input-with-inner-btn">
                             <input
-                              type="number"
-                              min={0}
+                              type="text"
+                              inputMode="numeric"
                               disabled={!balanceEditable}
-                              value={editAssetForm.balance ?? 0}
+                              value={
+                                editAssetForm.balance !== undefined
+                                  ? formatNumberInput(editAssetForm.balance)
+                                  : ''
+                              }
                               onChange={(e) =>
                                 setEditAssetForm({
                                   ...editAssetForm,
-                                  balance: Number(e.target.value),
+                                  balance: parseNumberInput(e.target.value),
                                 })
                               }
                             />
@@ -712,13 +840,12 @@ export function SettingsView({
                   <label className="field">
                     <span>현재 잔액 (원)</span>
                     <input
-                      type="number"
+                      type="text"
+                      inputMode="numeric"
                       required
-                      min={0}
-                      step={1000}
-                      placeholder="예: 1500000"
+                      placeholder="예: 1,500,000"
                       value={assetBalance}
-                      onChange={(e) => setAssetBalance(e.target.value)}
+                      onChange={(e) => setAssetBalance(formatNumberInput(e.target.value))}
                     />
                   </label>
                 </div>
@@ -1653,6 +1780,137 @@ export function SettingsView({
     );
   }
 
+  // ==================== 4.5 BUDGET MODE SETTINGS ====================
+  if (section === 'budget-settings') {
+    const modeOptions: { value: BudgetMode; title: string; desc: string }[] = [
+      {
+        value: 'MONTHLY',
+        title: '월별 예산',
+        desc: '매월 1일 이전달 예산 자동 이월 · 12개월 그리드와 가계부 월별 탭에 표시',
+      },
+      {
+        value: 'WEEKLY',
+        title: '주별 예산',
+        desc: '주 단위 목표 설정 + 달력 일별 분배 표시 · 가계부 주별 탭에 표시',
+      },
+    ];
+
+    return (
+      <div className="settings-stack">
+        <SubHeader title="예산 설정" />
+
+        <section className="card">
+          <div className="card-header">
+            <h2>예산 관리 기준</h2>
+            <span className="badge-pill">
+              {settings.budgetMode === 'MONTHLY' ? '월별' : '주별'}
+            </span>
+          </div>
+
+          <div className="budget-warning-box" role="note">
+            <AlertTriangle size={16} />
+            <span>
+              예산 관리 기준(<strong>월별 ↔ 주별</strong>)을 변경하면{' '}
+              <strong>기존에 등록된 모든 예산 데이터(목표 예산·카테고리별 예산)가 삭제</strong>
+              됩니다.
+            </span>
+          </div>
+
+          <div className="budget-mode-grid top-gap">
+            {modeOptions.map((opt) => {
+              const active = settings.budgetMode === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  className={`split-style-card ${active ? 'active' : ''}`}
+                  onClick={() => {
+                    if (!active) {
+                      setPendingBudgetMode(opt.value);
+                    }
+                  }}
+                >
+                  <div className="split-style-top">
+                    <strong>{opt.title}</strong>
+                    {active && <Check size={15} />}
+                  </div>
+                  <span className="split-style-desc">{opt.desc}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Confirm Modal for Switching Budget Mode */}
+        <div
+          className={`confirm-overlay ${pendingBudgetMode ? 'open' : ''}`}
+          aria-hidden={!pendingBudgetMode}
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !switchingBudgetMode) {
+              setPendingBudgetMode(null);
+            }
+          }}
+        >
+          {pendingBudgetMode && (
+            <div
+              className="confirm-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-label="예산 기준 변경 확인"
+            >
+              <div className="confirm-modal-head">
+                <span className="confirm-modal-icon danger">
+                  <AlertTriangle size={18} />
+                </span>
+                <div>
+                  <h3>예산 기준 변경</h3>
+                  <p>
+                    {settings.budgetMode === 'MONTHLY' ? '월별' : '주별'} →{' '}
+                    {pendingBudgetMode === 'MONTHLY' ? '월별' : '주별'}
+                  </p>
+                </div>
+              </div>
+
+              <p className="confirm-modal-note">
+                예산 관리 기준을{' '}
+                <strong>{pendingBudgetMode === 'MONTHLY' ? '월별 예산' : '주별 예산'}</strong>으로
+                변경하면 <strong>기존에 등록된 모든 예산 데이터가 영구 삭제</strong>됩니다.
+                계속 진행할까요?
+              </p>
+
+              <div className="confirm-modal-actions">
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={switchingBudgetMode}
+                  onClick={() => setPendingBudgetMode(null)}
+                >
+                  취소
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  disabled={switchingBudgetMode}
+                  onClick={async () => {
+                    setSwitchingBudgetMode(true);
+                    const ok = await onChangeBudgetMode(pendingBudgetMode);
+                    setSwitchingBudgetMode(false);
+                    if (ok) {
+                      setPendingBudgetMode(null);
+                    }
+                  }}
+                >
+                  <Check size={15} />
+                  <span>{switchingBudgetMode ? '변경 중...' : '초기화 후 변경'}</span>
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   // ==================== 5. STATS DISPLAY SETTINGS ====================
   if (section === 'stats-settings') {
     return (
@@ -1919,6 +2177,30 @@ export function SettingsView({
           <div className="menu-row-right">
             <span className="menu-value">
               {settings.expenseCategories.length + settings.incomeCategories.length}개
+            </span>
+            <ChevronRight size={17} />
+          </div>
+        </button>
+
+        <div className="menu-divider" />
+
+        <button
+          type="button"
+          className="menu-row"
+          onClick={() => onChangeSection('budget-settings')}
+        >
+          <div className="menu-row-left">
+            <span className="menu-icon green">
+              <Wallet size={18} />
+            </span>
+            <div className="menu-text">
+              <strong>예산 설정</strong>
+              <span>월별 / 주별 예산 관리 기준 선택</span>
+            </div>
+          </div>
+          <div className="menu-row-right">
+            <span className="menu-value">
+              {settings.budgetMode === 'MONTHLY' ? '월별' : '주별'}
             </span>
             <ChevronRight size={17} />
           </div>

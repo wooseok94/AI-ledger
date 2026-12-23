@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { ledgerApi } from '../api/ledgerApi';
 import type {
+  BudgetMode,
   BudgetUpsertPayload,
   CategoryBreakdown,
   CategoryBudgetUpsertPayload,
@@ -23,10 +24,6 @@ import {
   formatYearMonthKey,
   getBudgetAmount,
   getCategoryBudgetsForPeriod,
-  getDaysInMonth,
-  getMonthDateKeys,
-  getMonthWeekMondayKeys,
-  getOwningYearMonthForWeek,
   getWeekDateKeys,
   roundByUnit,
   type BudgetMap,
@@ -34,15 +31,16 @@ import {
 } from '../utils/budget';
 import {
   formatCompactWon,
+  formatNumberInput,
   formatWeekRange,
   formatWon,
   getTodayIso,
   getWeekBounds,
+  parseNumberInput,
 } from '../utils/format';
 
-type BudgetTab = 'WEEKLY' | 'MONTHLY';
-
 interface BudgetViewProps {
+  budgetMode: BudgetMode;
   budgetMap: BudgetMap;
   categoryBudgetMap: CategoryBudgetMap;
   expenseCategories: string[];
@@ -53,12 +51,7 @@ interface BudgetViewProps {
   ) => Promise<boolean>;
 }
 
-const PERIOD_TABS: { value: BudgetTab; label: string; title: string }[] = [
-  { value: 'WEEKLY', label: '주별', title: '주 목표 예산' },
-  { value: 'MONTHLY', label: '월별', title: '월 목표 예산' },
-];
-
-const PRESETS_BY_TAB: Record<BudgetTab, number[]> = {
+const PRESETS_BY_MODE: Record<BudgetMode, number[]> = {
   WEEKLY: [100_000, 200_000, 300_000, 500_000],
   MONTHLY: [1_000_000, 1_500_000, 2_000_000, 3_000_000],
 };
@@ -81,6 +74,7 @@ function formatPreset(amount: number): string {
 }
 
 export function BudgetView({
+  budgetMode,
   budgetMap,
   categoryBudgetMap,
   expenseCategories,
@@ -89,7 +83,6 @@ export function BudgetView({
   const todayIso = getTodayIso();
   const [todayYear, todayMonth] = todayIso.split('-').map(Number);
 
-  const [activeTab, setActiveTab] = useState<BudgetTab>('MONTHLY');
   const [selectedDate, setSelectedDate] = useState(todayIso);
   const [viewYear, setViewYear] = useState(todayYear);
   const [viewMonth, setViewMonth] = useState(todayMonth);
@@ -102,34 +95,31 @@ export function BudgetView({
   // Unified Goal Budget Edit Modal state
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [editAmountInput, setEditAmountInput] = useState('');
-  const [splitWeekly, setSplitWeekly] = useState(true);
   const [splitDaily, setSplitDaily] = useState(true);
-  const [syncMonthlyFromWeekly, setSyncMonthlyFromWeekly] = useState(true);
   const [roundingUnit, setRoundingUnit] = useState<RoundingUnit>(100);
 
   // Category Budget Allocation Modal state
   const [catModalOpen, setCatModalOpen] = useState(false);
   const [draftCatAmounts, setDraftCatAmounts] = useState<Record<string, number>>({});
-  const [syncCatAcrossPeriod, setSyncCatAcrossPeriod] = useState(true);
 
   const activePeriodKey = useMemo(() => {
-    if (activeTab === 'WEEKLY') return getWeekBounds(selectedDate).start;
+    if (budgetMode === 'WEEKLY') return getWeekBounds(selectedDate).start;
     return formatYearMonthKey(viewYear, viewMonth);
-  }, [activeTab, selectedDate, viewYear, viewMonth]);
+  }, [budgetMode, selectedDate, viewYear, viewMonth]);
 
-  const currentBudget = getBudgetAmount(budgetMap, activeTab, activePeriodKey);
+  const currentBudget = getBudgetAmount(budgetMap, budgetMode, activePeriodKey);
   const currentCatBudgets = useMemo(
-    () => getCategoryBudgetsForPeriod(categoryBudgetMap, activeTab, activePeriodKey),
-    [categoryBudgetMap, activeTab, activePeriodKey]
+    () => getCategoryBudgetsForPeriod(categoryBudgetMap, budgetMode, activePeriodKey),
+    [categoryBudgetMap, budgetMode, activePeriodKey]
   );
 
-  // Fetch actual expenses (total + per-category) for the selected week/month
+  // Fetch actual expenses (total + per-category) for the selected week or month
   useEffect(() => {
     let cancelled = false;
     setLoadingExpense(true);
 
     const query =
-      activeTab === 'WEEKLY'
+      budgetMode === 'WEEKLY'
         ? { period: 'WEEKLY' as const, date: selectedDate }
         : { period: 'MONTHLY' as const, year: viewYear, month: viewMonth };
 
@@ -156,10 +146,10 @@ export function BudgetView({
     return () => {
       cancelled = true;
     };
-  }, [activeTab, selectedDate, viewYear, viewMonth]);
+  }, [budgetMode, selectedDate, viewYear, viewMonth]);
 
-  const meta = PERIOD_TABS.find((t) => t.value === activeTab)!;
-  const presets = PRESETS_BY_TAB[activeTab];
+  const goalTitle = budgetMode === 'WEEKLY' ? '주 목표 예산' : '월 목표 예산';
+  const presets = PRESETS_BY_MODE[budgetMode];
   const calendarWeeks = useMemo(
     () => buildMonthCalendarWeeks(viewYear, viewMonth),
     [viewYear, viewMonth]
@@ -167,7 +157,7 @@ export function BudgetView({
 
   const selectedWeekMonday = getWeekBounds(selectedDate).start;
   const selectedPeriodLabel =
-    activeTab === 'WEEKLY' ? formatWeekRange(selectedDate) : `${viewYear}년 ${viewMonth}월`;
+    budgetMode === 'WEEKLY' ? formatWeekRange(selectedDate) : `${viewYear}년 ${viewMonth}월`;
 
   const budgetUsagePct =
     currentBudget > 0 ? Math.round((periodExpense / currentBudget) * 100) : null;
@@ -230,10 +220,8 @@ export function BudgetView({
   }
 
   function openEditModal() {
-    setEditAmountInput(currentBudget > 0 ? String(currentBudget) : '');
-    setSplitWeekly(true);
+    setEditAmountInput(currentBudget > 0 ? formatNumberInput(currentBudget) : '');
     setSplitDaily(true);
-    setSyncMonthlyFromWeekly(true);
     setEditModalOpen(true);
   }
 
@@ -243,85 +231,37 @@ export function BudgetView({
       initial[cat] = currentCatBudgets[cat] ?? 0;
     }
     setDraftCatAmounts(initial);
-    setSyncCatAcrossPeriod(true);
     setCatModalOpen(true);
   }
 
-  // Live preview inside the Unified Edit Budget Popup
-  const numericEditAmount = Number(editAmountInput.replace(/[^\d]/g, '')) || 0;
-
-  const editPreview = useMemo(() => {
-    if (numericEditAmount <= 0) return null;
-
-    if (activeTab === 'MONTHLY') {
-      const weekKeys = getMonthWeekMondayKeys(viewYear, viewMonth);
-      const dayKeys = getMonthDateKeys(viewYear, viewMonth);
-      const weeklyAmount =
-        weekKeys.length > 0 ? roundByUnit(numericEditAmount / weekKeys.length, roundingUnit) : 0;
-      const dailyAmount =
-        dayKeys.length > 0 ? roundByUnit(numericEditAmount / dayKeys.length, roundingUnit) : 0;
-      return {
-        weekKeys,
-        weeklyAmount,
-        dayKeys,
-        dailyAmount,
-        ownerMonth: null as { year: number; month: number; key: string } | null,
-        projectedMonthAmount: 0,
-      };
-    }
-
-    // WEEKLY
-    const dayKeys = getWeekDateKeys(selectedWeekMonday);
-    const dailyAmount = roundByUnit(numericEditAmount / 7, roundingUnit);
-    const owner = getOwningYearMonthForWeek(selectedWeekMonday);
-    const ownerWeeks = getMonthWeekMondayKeys(owner.year, owner.month);
-    const oldMonthBudget = getBudgetAmount(budgetMap, 'MONTHLY', owner.key);
-    const oldWeekBudget = getBudgetAmount(budgetMap, 'WEEKLY', selectedWeekMonday);
-
-    let projectedMonthAmount = 0;
-    if (oldMonthBudget > 0 && oldWeekBudget > 0) {
-      // Proportional adjustment preserving delta
-      projectedMonthAmount = Math.max(0, oldMonthBudget + (numericEditAmount - oldWeekBudget));
-    } else if (oldMonthBudget > 0 && oldWeekBudget === 0) {
-      const otherWeeksSum = ownerWeeks
-        .filter((wk) => wk !== selectedWeekMonday)
-        .reduce((sum, wk) => sum + getBudgetAmount(budgetMap, 'WEEKLY', wk), 0);
-      projectedMonthAmount =
-        otherWeeksSum > 0
-          ? otherWeeksSum + numericEditAmount
-          : Math.max(oldMonthBudget, roundByUnit(numericEditAmount * ownerWeeks.length, roundingUnit));
-    } else {
-      projectedMonthAmount = roundByUnit(numericEditAmount * ownerWeeks.length, roundingUnit);
-    }
-
-    return {
-      weekKeys: ownerWeeks,
-      weeklyAmount: numericEditAmount,
-      dayKeys,
-      dailyAmount,
-      ownerMonth: owner,
-      projectedMonthAmount,
-    };
-  }, [activeTab, numericEditAmount, viewYear, viewMonth, selectedWeekMonday, roundingUnit, budgetMap]);
+  const numericEditAmount = parseNumberInput(editAmountInput);
+  const weeklyDailyAmount =
+    budgetMode === 'WEEKLY' && numericEditAmount > 0
+      ? roundByUnit(numericEditAmount / 7, roundingUnit)
+      : 0;
 
   async function handleSubmitEditModal(e: FormEvent) {
     e.preventDefault();
     const amount = numericEditAmount;
     const budgetPayloads: BudgetUpsertPayload[] = [
-      { period: activeTab, periodKey: activePeriodKey, amount },
+      { period: budgetMode, periodKey: activePeriodKey, amount },
     ];
     const catPayloads: CategoryBudgetUpsertPayload[] = [];
     const summaryParts: string[] = [];
 
     if (amount <= 0) {
-      // Clear current period budget and its category budgets
       for (const cat of Object.keys(currentCatBudgets)) {
         catPayloads.push({
-          period: activeTab,
+          period: budgetMode,
           periodKey: activePeriodKey,
           category: cat,
           amount: 0,
         });
+      }
+      if (budgetMode === 'WEEKLY') {
+        for (const dk of getWeekDateKeys(selectedWeekMonday)) {
+          budgetPayloads.push({ period: 'DAILY', periodKey: dk, amount: 0 });
+        }
       }
       setSaving(true);
       const ok = await onSaveBudgetsAndCategories(
@@ -334,16 +274,12 @@ export function BudgetView({
       return;
     }
 
-    // 1. Scale existing category budgets of the edited period proportionally by ratio
-    const existingCats = currentCatBudgets;
-    const oldTotal = currentBudget;
-    const scaledCurrentRatios: Record<string, number> = {};
-    if (oldTotal > 0 && Object.keys(existingCats).length > 0) {
-      for (const [cat, oldAmt] of Object.entries(existingCats)) {
-        const ratio = oldAmt / oldTotal;
-        scaledCurrentRatios[cat] = ratio;
+    // Preserve existing category ratios within the same period when total budget changes
+    if (currentBudget > 0 && Object.keys(currentCatBudgets).length > 0) {
+      for (const [cat, oldAmt] of Object.entries(currentCatBudgets)) {
+        const ratio = oldAmt / currentBudget;
         catPayloads.push({
-          period: activeTab,
+          period: budgetMode,
           periodKey: activePeriodKey,
           category: cat,
           amount: roundByUnit(amount * ratio, roundingUnit),
@@ -351,93 +287,16 @@ export function BudgetView({
       }
     }
 
-    if (activeTab === 'MONTHLY' && editPreview) {
-      if (splitWeekly) {
-        for (const wk of editPreview.weekKeys) {
-          budgetPayloads.push({
-            period: 'WEEKLY',
-            periodKey: wk,
-            amount: editPreview.weeklyAmount,
-          });
-          // Propagate monthly category ratios to each week
-          if (Object.keys(scaledCurrentRatios).length > 0) {
-            for (const [cat, ratio] of Object.entries(scaledCurrentRatios)) {
-              catPayloads.push({
-                period: 'WEEKLY',
-                periodKey: wk,
-                category: cat,
-                amount: roundByUnit(editPreview.weeklyAmount * ratio, roundingUnit),
-              });
-            }
-          }
-        }
-        summaryParts.push(
-          `주별 ${formatWon(editPreview.weeklyAmount)} × ${editPreview.weekKeys.length}주`
-        );
-      }
-
-      if (splitDaily) {
-        for (const dk of editPreview.dayKeys) {
-          budgetPayloads.push({
-            period: 'DAILY',
-            periodKey: dk,
-            amount: editPreview.dailyAmount,
-          });
-        }
-        summaryParts.push(
-          `일별 ${formatWon(editPreview.dailyAmount)} × ${editPreview.dayKeys.length}일`
-        );
-      }
-    }
-
-    if (activeTab === 'WEEKLY' && editPreview) {
-      if (splitDaily) {
-        for (const dk of editPreview.dayKeys) {
-          budgetPayloads.push({
-            period: 'DAILY',
-            periodKey: dk,
-            amount: editPreview.dailyAmount,
-          });
-        }
-        summaryParts.push(`일별 ${formatWon(editPreview.dailyAmount)} × 7일`);
-      }
-
-      if (syncMonthlyFromWeekly && editPreview.ownerMonth && editPreview.projectedMonthAmount > 0) {
-        const ownerKey = editPreview.ownerMonth.key;
-        const oldMonthAmt = getBudgetAmount(budgetMap, 'MONTHLY', ownerKey);
+    if (budgetMode === 'WEEKLY' && splitDaily) {
+      const dayKeys = getWeekDateKeys(selectedWeekMonday);
+      for (const dk of dayKeys) {
         budgetPayloads.push({
-          period: 'MONTHLY',
-          periodKey: ownerKey,
-          amount: editPreview.projectedMonthAmount,
+          period: 'DAILY',
+          periodKey: dk,
+          amount: weeklyDailyAmount,
         });
-
-        // Proportionally scale owning month's category budgets too
-        const ownerCats = getCategoryBudgetsForPeriod(categoryBudgetMap, 'MONTHLY', ownerKey);
-        if (oldMonthAmt > 0 && Object.keys(ownerCats).length > 0) {
-          for (const [cat, oldCatAmt] of Object.entries(ownerCats)) {
-            const ratio = oldCatAmt / oldMonthAmt;
-            catPayloads.push({
-              period: 'MONTHLY',
-              periodKey: ownerKey,
-              category: cat,
-              amount: roundByUnit(editPreview.projectedMonthAmount * ratio, roundingUnit),
-            });
-          }
-        } else if (Object.keys(scaledCurrentRatios).length > 0) {
-          for (const [cat, ratio] of Object.entries(scaledCurrentRatios)) {
-            catPayloads.push({
-              period: 'MONTHLY',
-              periodKey: ownerKey,
-              category: cat,
-              amount: roundByUnit(editPreview.projectedMonthAmount * ratio, roundingUnit),
-            });
-          }
-        }
-
-        summaryParts.push(
-          `${editPreview.ownerMonth.month}월 예산 ${formatWon(editPreview.projectedMonthAmount)} 연동`
-        );
       }
+      summaryParts.push(`일별 ${formatWon(weeklyDailyAmount)} × 7일`);
     }
 
     setSaving(true);
@@ -454,7 +313,6 @@ export function BudgetView({
     }
   }
 
-  // Category modal totals
   const draftCatSum = useMemo(
     () => Object.values(draftCatAmounts).reduce((sum, v) => sum + (v || 0), 0),
     [draftCatAmounts]
@@ -465,61 +323,15 @@ export function BudgetView({
     e.preventDefault();
     if (currentBudget <= 0) return;
 
-    const payloads: CategoryBudgetUpsertPayload[] = [];
-    for (const cat of allDisplayCategories) {
-      const amt = Math.max(0, Math.round(draftCatAmounts[cat] ?? 0));
-      payloads.push({
-        period: activeTab,
-        periodKey: activePeriodKey,
-        category: cat,
-        amount: amt,
-      });
-    }
-
-    // Proportional cross-period sync (Monthly <-> Weekly)
-    if (syncCatAcrossPeriod) {
-      if (activeTab === 'MONTHLY') {
-        const weekKeys = getMonthWeekMondayKeys(viewYear, viewMonth);
-        for (const wk of weekKeys) {
-          const wkBudget = getBudgetAmount(budgetMap, 'WEEKLY', wk);
-          if (wkBudget <= 0) continue;
-          for (const cat of allDisplayCategories) {
-            const amt = draftCatAmounts[cat] ?? 0;
-            const ratio = amt / currentBudget;
-            payloads.push({
-              period: 'WEEKLY',
-              periodKey: wk,
-              category: cat,
-              amount: amt > 0 ? roundByUnit(wkBudget * ratio, roundingUnit) : 0,
-            });
-          }
-        }
-      } else {
-        const owner = getOwningYearMonthForWeek(selectedWeekMonday);
-        const monthBudget = getBudgetAmount(budgetMap, 'MONTHLY', owner.key);
-        if (monthBudget > 0) {
-          for (const cat of allDisplayCategories) {
-            const amt = draftCatAmounts[cat] ?? 0;
-            const ratio = amt / currentBudget;
-            payloads.push({
-              period: 'MONTHLY',
-              periodKey: owner.key,
-              category: cat,
-              amount: amt > 0 ? roundByUnit(monthBudget * ratio, roundingUnit) : 0,
-            });
-          }
-        }
-      }
-    }
+    const payloads: CategoryBudgetUpsertPayload[] = allDisplayCategories.map((cat) => ({
+      period: budgetMode,
+      periodKey: activePeriodKey,
+      category: cat,
+      amount: Math.max(0, Math.round(draftCatAmounts[cat] ?? 0)),
+    }));
 
     setSaving(true);
-    const ok = await onSaveBudgetsAndCategories(
-      [],
-      payloads,
-      syncCatAcrossPeriod
-        ? '카테고리별 예산이 저장되었습니다 (월별·주별 비중 연동).'
-        : '카테고리별 예산이 저장되었습니다.'
-    );
+    const ok = await onSaveBudgetsAndCategories([], payloads, '카테고리별 예산이 저장되었습니다.');
     setSaving(false);
     if (ok) {
       setCatModalOpen(false);
@@ -528,27 +340,9 @@ export function BudgetView({
 
   return (
     <div className="settings-stack">
-      {/* 1. Period Tabs (주별 | 월별) */}
-      <section className="card period-card" aria-label="예산 기간 선택">
-        <div className="segmented-control two-col" role="tablist">
-          {PERIOD_TABS.map((tab) => (
-            <button
-              key={tab.value}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === tab.value}
-              className={`seg-btn ${activeTab === tab.value ? 'active' : ''}`}
-              onClick={() => setActiveTab(tab.value)}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-      </section>
-
-      {/* 2. Interactive Calendar */}
+      {/* 1. Interactive Calendar for Active Budget Mode */}
       <section className="card calendar-card" aria-label="예산 달력">
-        {activeTab === 'WEEKLY' && (
+        {budgetMode === 'WEEKLY' && (
           <>
             <div className="calendar-nav">
               <button
@@ -635,7 +429,7 @@ export function BudgetView({
           </>
         )}
 
-        {activeTab === 'MONTHLY' && (
+        {budgetMode === 'MONTHLY' && (
           <>
             <div className="calendar-nav">
               <button
@@ -691,32 +485,28 @@ export function BudgetView({
         )}
       </section>
 
-      {/* 3. Goal Budget Display Card (Amount + Edit Button -> Popup) */}
+      {/* 2. Goal Budget Display Card */}
       <section className="card budget-goal-card">
         <div className="budget-goal-row">
           <div className="budget-goal-info">
             <div className="card-title-row">
               <Wallet className="icon-accent" size={17} />
               <span className="budget-goal-label">
-                {meta.title} · {selectedPeriodLabel}
+                {goalTitle} · {selectedPeriodLabel}
               </span>
             </div>
             <strong className="budget-goal-amount">
               {currentBudget > 0 ? formatWon(currentBudget) : '미설정'}
             </strong>
           </div>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            onClick={openEditModal}
-          >
+          <button type="button" className="btn btn-primary btn-sm" onClick={openEditModal}>
             <Pencil size={13} />
             <span>{currentBudget > 0 ? '수정' : '설정'}</span>
           </button>
         </div>
       </section>
 
-      {/* 4. Progress Status Card */}
+      {/* 3. Progress Status Card */}
       {budgetUsagePct !== null ? (
         <section className={`card ${loadingExpense ? 'is-loading' : ''}`}>
           <div className="card-header">
@@ -736,7 +526,7 @@ export function BudgetView({
           </div>
           <dl className="status-dl top-gap">
             <div>
-              <dt>{meta.title}</dt>
+              <dt>{goalTitle}</dt>
               <dd>{formatWon(currentBudget)}</dd>
             </div>
             <div>
@@ -754,13 +544,13 @@ export function BudgetView({
       ) : (
         <section className="card">
           <div className="empty-compact">
-            <strong>{selectedPeriodLabel}</strong>의 {meta.title}을 설정하면 지출 진행률과 카테고리별
+            <strong>{selectedPeriodLabel}</strong>의 {goalTitle}을 설정하면 지출 진행률과 카테고리별
             예산을 함께 관리할 수 있어요.
           </div>
         </section>
       )}
 
-      {/* 5. Category Budgets Section */}
+      {/* 4. Category Budgets Section */}
       <section className="card" aria-label="카테고리별 예산">
         <div className="card-header">
           <div className="card-title-row">
@@ -780,12 +570,11 @@ export function BudgetView({
 
         {currentBudget <= 0 ? (
           <div className="empty-compact">
-            먼저 위에서 <strong>{meta.title}</strong>을 설정하면 카테고리별 예산 비중을 나눌 수
+            먼저 위에서 <strong>{goalTitle}</strong>을 설정하면 카테고리별 예산 비중을 나눌 수
             있습니다.
           </div>
         ) : (
           <>
-            {/* Overall allocation ratio bar */}
             <div className="cat-alloc-summary">
               <div className="cat-alloc-meta">
                 <span>
@@ -835,9 +624,7 @@ export function BudgetView({
                           )}
                         </div>
                         <div className="cat-budget-numbers">
-                          <span className={isOver ? 'expense' : ''}>
-                            {formatWon(row.spent)}
-                          </span>
+                          <span className={isOver ? 'expense' : ''}>{formatWon(row.spent)}</span>
                           <span className="hint-text">
                             / {row.allocated > 0 ? formatWon(row.allocated) : '미설정'}
                           </span>
@@ -865,7 +652,7 @@ export function BudgetView({
         )}
       </section>
 
-      {/* 6. Unified Goal Budget Edit Bottom-Sheet Popup */}
+      {/* 5. Unified Goal Budget Edit Bottom-Sheet Popup */}
       <div
         className={`sheet-overlay ${editModalOpen ? 'open' : ''}`}
         aria-hidden={!editModalOpen}
@@ -888,7 +675,7 @@ export function BudgetView({
           <div className="sheet-body">
             <div className="card-header">
               <div>
-                <h2>{meta.title} 수정</h2>
+                <h2>{goalTitle} 수정</h2>
                 <p className="budget-period-sub">{selectedPeriodLabel}</p>
               </div>
               <button
@@ -905,12 +692,11 @@ export function BudgetView({
               <label className="field">
                 <span>목표 금액 (원)</span>
                 <input
-                  type="number"
-                  min={0}
-                  step={10000}
+                  type="text"
+                  inputMode="numeric"
                   placeholder="금액 입력 (0이면 예산 해제)"
                   value={editAmountInput}
-                  onChange={(e) => setEditAmountInput(e.target.value)}
+                  onChange={(e) => setEditAmountInput(formatNumberInput(e.target.value))}
                 />
               </label>
 
@@ -920,7 +706,7 @@ export function BudgetView({
                     key={val}
                     type="button"
                     className={`chip-btn ${numericEditAmount === val ? 'active' : ''}`}
-                    onClick={() => setEditAmountInput(String(val))}
+                    onClick={() => setEditAmountInput(formatNumberInput(val))}
                   >
                     {formatPreset(val)}
                   </button>
@@ -929,17 +715,17 @@ export function BudgetView({
                   <button
                     type="button"
                     className="chip-btn"
-                    onClick={() => setEditAmountInput('0')}
+                    onClick={() => setEditAmountInput('')}
                   >
                     예산 해제
                   </button>
                 )}
               </div>
 
-              {numericEditAmount > 0 && editPreview && (
+              {budgetMode === 'WEEKLY' && numericEditAmount > 0 && (
                 <div className="modal-split-section">
                   <div className="split-rounding-block">
-                    <span className="split-block-label">분배 · 연동 반올림 단위</span>
+                    <span className="split-block-label">일별 분배 반올림 단위</span>
                     <div className="segmented-control four-col">
                       {ROUNDING_OPTIONS.map((opt) => (
                         <button
@@ -955,103 +741,23 @@ export function BudgetView({
                   </div>
 
                   <ul className="manage-list top-gap">
-                    {activeTab === 'MONTHLY' && (
-                      <>
-                        <li className="manage-list-item">
-                          <label className="select-check-row">
-                            <input
-                              type="checkbox"
-                              className="asset-include-checkbox"
-                              checked={splitWeekly}
-                              onChange={(e) => setSplitWeekly(e.target.checked)}
-                            />
-                            <div>
-                              <strong className="manage-item-name">
-                                주별 예산으로 분배 ({editPreview.weekKeys.length}주)
-                              </strong>
-                              <p className="manage-item-memo">
-                                주당 {formatWon(editPreview.weeklyAmount)} · 카테고리 비중 연동
-                              </p>
-                            </div>
-                          </label>
-                          <strong className="asset-balance-text">
-                            {formatWon(editPreview.weeklyAmount)}
-                          </strong>
-                        </li>
-
-                        <li className="manage-list-item">
-                          <label className="select-check-row">
-                            <input
-                              type="checkbox"
-                              className="asset-include-checkbox"
-                              checked={splitDaily}
-                              onChange={(e) => setSplitDaily(e.target.checked)}
-                            />
-                            <div>
-                              <strong className="manage-item-name">
-                                일별 예산으로 분배 ({getDaysInMonth(viewYear, viewMonth)}일)
-                              </strong>
-                              <p className="manage-item-memo">
-                                달력 각 날짜에 {formatWon(editPreview.dailyAmount)} 표시
-                              </p>
-                            </div>
-                          </label>
-                          <strong className="asset-balance-text">
-                            {formatWon(editPreview.dailyAmount)}
-                          </strong>
-                        </li>
-                      </>
-                    )}
-
-                    {activeTab === 'WEEKLY' && (
-                      <>
-                        <li className="manage-list-item">
-                          <label className="select-check-row">
-                            <input
-                              type="checkbox"
-                              className="asset-include-checkbox"
-                              checked={splitDaily}
-                              onChange={(e) => setSplitDaily(e.target.checked)}
-                            />
-                            <div>
-                              <strong className="manage-item-name">
-                                일별 예산으로 분배 (7일)
-                              </strong>
-                              <p className="manage-item-memo">
-                                달력 각 날짜에 {formatWon(editPreview.dailyAmount)} 표시
-                              </p>
-                            </div>
-                          </label>
-                          <strong className="asset-balance-text">
-                            {formatWon(editPreview.dailyAmount)}
-                          </strong>
-                        </li>
-
-                        {editPreview.ownerMonth && (
-                          <li className="manage-list-item">
-                            <label className="select-check-row">
-                              <input
-                                type="checkbox"
-                                className="asset-include-checkbox"
-                                checked={syncMonthlyFromWeekly}
-                                onChange={(e) => setSyncMonthlyFromWeekly(e.target.checked)}
-                              />
-                              <div>
-                                <strong className="manage-item-name">
-                                  {editPreview.ownerMonth.month}월 예산에도 비율 연동
-                                </strong>
-                                <p className="manage-item-memo">
-                                  월 총액 및 카테고리 예산 비율 자동 조정
-                                </p>
-                              </div>
-                            </label>
-                            <strong className="asset-balance-text">
-                              {formatWon(editPreview.projectedMonthAmount)}
-                            </strong>
-                          </li>
-                        )}
-                      </>
-                    )}
+                    <li className="manage-list-item">
+                      <label className="select-check-row">
+                        <input
+                          type="checkbox"
+                          className="asset-include-checkbox"
+                          checked={splitDaily}
+                          onChange={(e) => setSplitDaily(e.target.checked)}
+                        />
+                        <div>
+                          <strong className="manage-item-name">일별 예산으로 분배 (7일)</strong>
+                          <p className="manage-item-memo">
+                            달력 각 날짜에 {formatWon(weeklyDailyAmount)} 표시
+                          </p>
+                        </div>
+                      </label>
+                      <strong className="asset-balance-text">{formatWon(weeklyDailyAmount)}</strong>
+                    </li>
                   </ul>
                 </div>
               )}
@@ -1075,7 +781,7 @@ export function BudgetView({
         </div>
       </div>
 
-      {/* 7. Category Budget Allocation Bottom-Sheet Popup */}
+      {/* 6. Category Budget Allocation Bottom-Sheet Popup */}
       <div
         className={`sheet-overlay ${catModalOpen ? 'open' : ''}`}
         aria-hidden={!catModalOpen}
@@ -1153,13 +859,12 @@ export function BudgetView({
                         </div>
                         <div className="cat-slider-amount-box">
                           <input
-                            type="number"
-                            min={0}
-                            step={1000}
-                            value={amt || ''}
+                            type="text"
+                            inputMode="numeric"
+                            value={amt > 0 ? formatNumberInput(amt) : ''}
                             placeholder="0"
                             onChange={(e) => {
-                              const nextAmt = Math.max(0, Number(e.target.value) || 0);
+                              const nextAmt = parseNumberInput(e.target.value);
                               setDraftCatAmounts((prev) => ({ ...prev, [cat]: nextAmt }));
                             }}
                           />
@@ -1175,10 +880,7 @@ export function BudgetView({
                         value={Math.min(pct, 100)}
                         onChange={(e) => {
                           const nextPct = Number(e.target.value);
-                          const computed = roundByUnit(
-                            (currentBudget * nextPct) / 100,
-                            roundingUnit >= 100 ? roundingUnit : 100
-                          );
+                          const computed = roundByUnit((currentBudget * nextPct) / 100, 100);
                           setDraftCatAmounts((prev) => ({ ...prev, [cat]: computed }));
                         }}
                       />
@@ -1186,20 +888,6 @@ export function BudgetView({
                   );
                 })}
               </div>
-
-              <label className="select-check-row top-gap sync-ratio-check">
-                <input
-                  type="checkbox"
-                  className="asset-include-checkbox"
-                  checked={syncCatAcrossPeriod}
-                  onChange={(e) => setSyncCatAcrossPeriod(e.target.checked)}
-                />
-                <span className="hint-text">
-                  {activeTab === 'MONTHLY'
-                    ? '이번 달 주별 예산에도 같은 카테고리 비중(%) 연동'
-                    : '해당 월의 월별 예산에도 같은 카테고리 비중(%) 연동'}
-                </span>
-              </label>
 
               <div className="inline-edit-actions top-gap">
                 <button

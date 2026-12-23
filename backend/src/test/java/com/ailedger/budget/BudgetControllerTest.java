@@ -1,6 +1,7 @@
 package com.ailedger.budget;
 
 import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -124,5 +125,17 @@ class BudgetControllerTest {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$", hasSize(1)))
 				.andExpect(jsonPath("$[0].periodKey").value(prevYm.toString()));
+
+		// Deleting all budgets clears budgets, category budgets, and rollover logs
+		mockMvc.perform(delete("/api/budgets/all"))
+				.andExpect(status().isNoContent());
+
+		mockMvc.perform(get("/api/budgets"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$", hasSize(0)));
+
+		mockMvc.perform(get("/api/budgets/categories"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$", hasSize(0)));
 	}
 }

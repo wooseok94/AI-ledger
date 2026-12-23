@@ -178,4 +178,11 @@ public class BudgetService {
 				.map(this::upsertCategoryBudget)
 				.toList();
 	}
+
+	@Transactional
+	public void deleteAllBudgets() {
+		categoryBudgetRepository.deleteAll();
+		budgetRepository.deleteAll();
+		rolloverLogRepository.deleteAll();
+	}
 }

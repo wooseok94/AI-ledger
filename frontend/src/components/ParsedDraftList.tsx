@@ -1,7 +1,12 @@
 import { Check, MessageSquarePlus, Plus, Trash2 } from 'lucide-react';
 import { CreatableSelect } from './CreatableSelect';
 import type { ParsedLedgerEntry, TransactionType } from '../types/ledger';
-import { formatWon, getTodayIso } from '../utils/format';
+import {
+  formatNumberInput,
+  formatWon,
+  getTodayIso,
+  parseNumberInput,
+} from '../utils/format';
 
 interface ParsedDraftListProps {
   drafts: ParsedLedgerEntry[];
@@ -167,11 +172,11 @@ export function ParsedDraftList({
                   <label className="field">
                     <span>금액 (원)</span>
                     <input
-                      type="number"
-                      min={1}
-                      step={100}
-                      value={entry.amount || ''}
-                      onChange={(e) => updateItem(idx, 'amount', Number(e.target.value))}
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="0"
+                      value={entry.amount > 0 ? formatNumberInput(entry.amount) : ''}
+                      onChange={(e) => updateItem(idx, 'amount', parseNumberInput(e.target.value))}
                     />
                   </label>
 

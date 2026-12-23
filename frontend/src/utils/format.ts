@@ -4,13 +4,31 @@ export function formatWon(amount: number): string {
   return `${amount.toLocaleString('ko-KR')}원`;
 }
 
+export function formatNumberInput(value: number | string | null | undefined): string {
+  if (value === null || value === undefined || value === '') return '';
+  const digits = String(value).replace(/[^\d]/g, '');
+  if (!digits) return '';
+  return Number(digits).toLocaleString('ko-KR');
+}
+
+export function parseNumberInput(value: string): number {
+  const digits = value.replace(/[^\d]/g, '');
+  if (!digits) return 0;
+  return Number(digits);
+}
+
 export function formatCompactWon(amount: number): string {
   if (amount >= 100_000_000) {
-    return `${(amount / 100_000_000).toFixed(1)}억`;
+    const eok = Math.round((amount / 100_000_000) * 10) / 10;
+    return `${Number.isInteger(eok) ? eok.toLocaleString('ko-KR') : eok.toFixed(1)}억`;
   }
   if (amount >= 10_000) {
-    const man = Math.round(amount / 10_000);
-    return `${man.toLocaleString('ko-KR')}만`;
+    const man = Math.round((amount / 10_000) * 10) / 10;
+    return `${
+      Number.isInteger(man)
+        ? man.toLocaleString('ko-KR')
+        : man.toLocaleString('ko-KR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+    }만`;
   }
   return amount.toLocaleString('ko-KR');
 }

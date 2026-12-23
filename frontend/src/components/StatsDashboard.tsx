@@ -5,7 +5,7 @@ import {
   TrendingDown,
   TrendingUp,
 } from 'lucide-react';
-import type { ExpenseSplitStyle, LedgerSummary, StatsPeriod } from '../types/ledger';
+import type { BudgetMode, ExpenseSplitStyle, LedgerSummary, StatsPeriod } from '../types/ledger';
 import { getBudgetAmount, getPeriodKeyFromSelection, type BudgetMap } from '../utils/budget';
 import { formatCompactWon, formatFullKoreanDate, formatWeekRange, formatWon } from '../utils/format';
 
@@ -16,6 +16,7 @@ interface StatsDashboardProps {
   selectedMonth: number;
   summary: LedgerSummary | null;
   budgetMap: BudgetMap;
+  budgetMode: BudgetMode;
   showNetBalance: boolean;
   showBudgetInStats: boolean;
   expenseSplitStyle: ExpenseSplitStyle;
@@ -52,6 +53,7 @@ export function StatsDashboard({
   selectedMonth,
   summary,
   budgetMap,
+  budgetMode,
   showNetBalance,
   showBudgetInStats,
   expenseSplitStyle,
@@ -320,7 +322,7 @@ export function StatsDashboard({
           </>
         )}
 
-        {showBudgetInStats && (
+        {showBudgetInStats && period === budgetMode && (
           <div className="budget-box">
             {budgetUsagePct !== null ? (
               <>

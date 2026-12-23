@@ -2,7 +2,12 @@ import { useState } from 'react';
 import { Check, Filter, Pencil, Trash2, X } from 'lucide-react';
 import { CreatableSelect } from './CreatableSelect';
 import type { LedgerEntry, TransactionType, UpdateLedgerEntryPayload } from '../types/ledger';
-import { formatKoreanDate, formatWon } from '../utils/format';
+import {
+  formatKoreanDate,
+  formatNumberInput,
+  formatWon,
+  parseNumberInput,
+} from '../utils/format';
 
 export type EntryTypeFilter = 'ALL' | TransactionType;
 
@@ -253,11 +258,18 @@ export function EntryList({
                             <label className="field">
                               <span>금액</span>
                               <input
-                                type="number"
-                                min={1}
-                                value={editForm.amount ?? ''}
+                                type="text"
+                                inputMode="numeric"
+                                value={
+                                  editForm.amount && editForm.amount > 0
+                                    ? formatNumberInput(editForm.amount)
+                                    : ''
+                                }
                                 onChange={(e) =>
-                                  setEditForm({ ...editForm, amount: Number(e.target.value) })
+                                  setEditForm({
+                                    ...editForm,
+                                    amount: parseNumberInput(e.target.value),
+                                  })
                                 }
                               />
                             </label>
