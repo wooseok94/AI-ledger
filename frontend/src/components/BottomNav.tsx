@@ -1,4 +1,4 @@
-import { BarChart3, Landmark, MoreHorizontal, Plus, Wallet } from 'lucide-react';
+import { BookOpen, Landmark, MoreHorizontal, Plus, Wallet } from 'lucide-react';
 import type { ActiveTab } from '../types/ledger';
 
 interface BottomNavProps {
@@ -24,8 +24,8 @@ export function BottomNav({
           className={`nav-tab ${activeTab === 'stats' && !sheetOpen ? 'active' : ''}`}
           onClick={() => onSelectTab('stats')}
         >
-          <BarChart3 size={20} strokeWidth={activeTab === 'stats' ? 2.4 : 2} />
-          <span>통계</span>
+          <BookOpen size={20} strokeWidth={activeTab === 'stats' ? 2.4 : 2} />
+          <span>가계부</span>
         </button>
 
         <button

@@ -5,6 +5,8 @@ import type {
   BudgetRecord,
   BudgetUpsertPayload,
   CardItem,
+  CategoryBudgetRecord,
+  CategoryBudgetUpsertPayload,
   CreateAssetPayload,
   CreateCardPayload,
   HealthStatus,
@@ -195,6 +197,26 @@ export const ledgerApi = {
 
   batchUpsertBudgets(budgets: BudgetUpsertPayload[]): Promise<BudgetRecord[]> {
     return request<BudgetRecord[]>('/api/budgets/batch', {
+      method: 'PUT',
+      body: JSON.stringify({ budgets }),
+    });
+  },
+
+  getCategoryBudgets(
+    period?: StatsPeriod,
+    periodKey?: string
+  ): Promise<CategoryBudgetRecord[]> {
+    const params = new URLSearchParams();
+    if (period) params.set('period', period);
+    if (periodKey) params.set('periodKey', periodKey);
+    const qs = params.toString();
+    return request<CategoryBudgetRecord[]>(`/api/budgets/categories${qs ? `?${qs}` : ''}`);
+  },
+
+  batchUpsertCategoryBudgets(
+    budgets: CategoryBudgetUpsertPayload[]
+  ): Promise<CategoryBudgetRecord[]> {
+    return request<CategoryBudgetRecord[]>('/api/budgets/categories/batch', {
       method: 'PUT',
       body: JSON.stringify({ budgets }),
     });

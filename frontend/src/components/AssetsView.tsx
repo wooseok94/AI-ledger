@@ -247,23 +247,30 @@ export function AssetsView({
 
                 const adj = row.adj;
                 const isUp = adj.diffAmount >= 0;
+                const isInitial = adj.reason === '처음 금액 입력' && adj.previousBalance === 0;
                 return (
                   <li key={`adj-${adj.id}`} className="timeline-item adjustment">
                     <div className="entry-main">
                       <div className="entry-top">
-                        <span className="adj-badge">
+                        <span className={`adj-badge ${isInitial ? 'initial' : ''}`}>
                           <SlidersHorizontal size={11} />
-                          <span>잔액 수정</span>
+                          <span>{isInitial ? '처음 금액 입력' : '잔액 수정'}</span>
                         </span>
                         <span className="adj-flow">
-                          {formatWon(adj.previousBalance)}
-                          <ArrowRight size={12} />
-                          <strong>{formatWon(adj.newBalance)}</strong>
+                          {isInitial ? (
+                            <strong>{formatWon(adj.newBalance)}</strong>
+                          ) : (
+                            <>
+                              {formatWon(adj.previousBalance)}
+                              <ArrowRight size={12} />
+                              <strong>{formatWon(adj.newBalance)}</strong>
+                            </>
+                          )}
                         </span>
                       </div>
                       <div className="entry-sub">
                         <span>{formatTimestamp(adj.createdAt)}</span>
-                        {adj.reason && (
+                        {!isInitial && adj.reason && (
                           <>
                             <span>&middot;</span>
                             <span>{adj.reason}</span>

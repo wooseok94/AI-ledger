@@ -131,17 +131,40 @@ class AssetControllerTest {
 				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$[0].assetId").value(depositId));
 
-		// Check asset timeline returns both linked transactions and balance histories
+		// Check asset timeline returns both linked transactions and balance histories (initial + manual adjustment)
 		mockMvc.perform(get("/api/assets/{id}/timeline", depositId))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.totalExpense").value(43000))
 				.andExpect(jsonPath("$.transactions", hasSize(1)))
 				.andExpect(jsonPath("$.transactions[0].item").value("장보기"))
-				.andExpect(jsonPath("$.balanceHistories", hasSize(1)))
+				.andExpect(jsonPath("$.balanceHistories", hasSize(2)))
 				.andExpect(jsonPath("$.balanceHistories[0].previousBalance").value(2500000))
 				.andExpect(jsonPath("$.balanceHistories[0].newBalance").value(2650000))
 				.andExpect(jsonPath("$.balanceHistories[0].diffAmount").value(150000))
-				.andExpect(jsonPath("$.balanceHistories[0].reason").value("실제 통장 잔액 맞춤"));
+				.andExpect(jsonPath("$.balanceHistories[0].reason").value("실제 통장 잔액 맞춤"))
+				.andExpect(jsonPath("$.balanceHistories[1].previousBalance").value(0))
+				.andExpect(jsonPath("$.balanceHistories[1].newBalance").value(2500000))
+				.andExpect(jsonPath("$.balanceHistories[1].reason").value("처음 금액 입력"));
+
+		// Registering an asset with 0 balance must NOT create an initial balance history record
+		String zeroRes = mockMvc.perform(post("/api/assets")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{
+									"type": "OTHER",
+									"name": "빈 지갑",
+									"balance": 0
+								}
+								"""))
+				.andExpect(status().isCreated())
+				.andReturn()
+				.getResponse()
+				.getContentAsString();
+		long zeroId = objectMapper.readTree(zeroRes).get("id").asLong();
+
+		mockMvc.perform(get("/api/assets/{id}/timeline", zeroId))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.balanceHistories", hasSize(0)));
 
 		// Deleting the asset must preserve historical ledger entries
 		mockMvc.perform(delete("/api/assets/{id}", depositId))

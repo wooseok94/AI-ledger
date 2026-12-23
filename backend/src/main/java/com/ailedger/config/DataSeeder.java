@@ -6,7 +6,9 @@ import com.ailedger.asset.domain.AssetType;
 import com.ailedger.asset.repository.AssetBalanceHistoryRepository;
 import com.ailedger.asset.repository.AssetRepository;
 import com.ailedger.budget.domain.Budget;
+import com.ailedger.budget.domain.CategoryBudget;
 import com.ailedger.budget.repository.BudgetRepository;
+import com.ailedger.budget.repository.CategoryBudgetRepository;
 import com.ailedger.card.domain.Card;
 import com.ailedger.card.domain.CardType;
 import com.ailedger.card.repository.CardRepository;
@@ -36,6 +38,7 @@ public class DataSeeder implements ApplicationRunner {
 	private final AssetBalanceHistoryRepository balanceHistoryRepository;
 	private final CardRepository cardRepository;
 	private final BudgetRepository budgetRepository;
+	private final CategoryBudgetRepository categoryBudgetRepository;
 	private final LedgerEntryRepository ledgerEntryRepository;
 
 	public DataSeeder(
@@ -43,11 +46,13 @@ public class DataSeeder implements ApplicationRunner {
 			AssetBalanceHistoryRepository balanceHistoryRepository,
 			CardRepository cardRepository,
 			BudgetRepository budgetRepository,
+			CategoryBudgetRepository categoryBudgetRepository,
 			LedgerEntryRepository ledgerEntryRepository) {
 		this.assetRepository = assetRepository;
 		this.balanceHistoryRepository = balanceHistoryRepository;
 		this.cardRepository = cardRepository;
 		this.budgetRepository = budgetRepository;
+		this.categoryBudgetRepository = categoryBudgetRepository;
 		this.ledgerEntryRepository = ledgerEntryRepository;
 	}
 
@@ -67,13 +72,18 @@ public class DataSeeder implements ApplicationRunner {
 				AssetType.DEPOSIT, "카카오뱅크", 3_450_000L, true, "생활비 입출금 통장"));
 		Asset shinhan = assetRepository.save(new Asset(
 				AssetType.DEPOSIT, "신한은행", 1_200_000L, false, "비상금 계좌"));
-		assetRepository.save(new Asset(
+		Asset savings = assetRepository.save(new Asset(
 				AssetType.SAVINGS, "청년적금", 5_400_000L, true, "매월 30만원 자동이체"));
 		Asset kakaoPay = assetRepository.save(new Asset(
 				AssetType.PAY, "카카오페이", 145_000L, true, "간편결제 잔액"));
 
 		balanceHistoryRepository.saveAll(List.of(
+				new AssetBalanceHistory(cash.getId(), 0L, 180_000L, "처음 금액 입력"),
+				new AssetBalanceHistory(kakaoBank.getId(), 0L, 3_200_000L, "처음 금액 입력"),
 				new AssetBalanceHistory(kakaoBank.getId(), 3_200_000L, 3_450_000L, "실제 통장 잔액 맞춤 (이자 포함)"),
+				new AssetBalanceHistory(shinhan.getId(), 0L, 1_200_000L, "처음 금액 입력"),
+				new AssetBalanceHistory(savings.getId(), 0L, 5_400_000L, "처음 금액 입력"),
+				new AssetBalanceHistory(kakaoPay.getId(), 0L, 160_000L, "처음 금액 입력"),
 				new AssetBalanceHistory(kakaoPay.getId(), 160_000L, 145_000L, "자동충전 차액 조정")));
 
 		cardRepository.saveAll(List.of(
@@ -92,11 +102,35 @@ public class DataSeeder implements ApplicationRunner {
 
 		budgetRepository.saveAll(List.of(
 				new Budget(StatsPeriod.MONTHLY, prevYm.toString(), 1_500_000L),
-				new Budget(StatsPeriod.MONTHLY, currentYm.toString(), 1_200_000L),
+				new Budget(StatsPeriod.MONTHLY, currentYm.toString(), 1_500_000L),
 				new Budget(StatsPeriod.WEEKLY, thisWeekMonday.toString(), 300_000L),
-				new Budget(StatsPeriod.DAILY, today.toString(), 45_000L),
-				new Budget(StatsPeriod.DAILY, yesterday.toString(), 45_000L),
-				new Budget(StatsPeriod.YEARLY, String.valueOf(today.getYear()), 15_000_000L)));
+				new Budget(StatsPeriod.DAILY, thisWeekMonday.toString(), 42_900L),
+				new Budget(StatsPeriod.DAILY, thisWeekMonday.plusDays(1).toString(), 42_900L),
+				new Budget(StatsPeriod.DAILY, thisWeekMonday.plusDays(2).toString(), 42_900L),
+				new Budget(StatsPeriod.DAILY, thisWeekMonday.plusDays(3).toString(), 42_900L),
+				new Budget(StatsPeriod.DAILY, thisWeekMonday.plusDays(4).toString(), 42_900L),
+				new Budget(StatsPeriod.DAILY, thisWeekMonday.plusDays(5).toString(), 42_900L),
+				new Budget(StatsPeriod.DAILY, thisWeekMonday.plusDays(6).toString(), 42_900L)));
+
+		categoryBudgetRepository.saveAll(List.of(
+				// Previous month category budgets
+				new CategoryBudget(StatsPeriod.MONTHLY, prevYm.toString(), "식비", 450_000L),
+				new CategoryBudget(StatsPeriod.MONTHLY, prevYm.toString(), "생활/마트", 300_000L),
+				new CategoryBudget(StatsPeriod.MONTHLY, prevYm.toString(), "카페/간식", 150_000L),
+				new CategoryBudget(StatsPeriod.MONTHLY, prevYm.toString(), "교통", 150_000L),
+				new CategoryBudget(StatsPeriod.MONTHLY, prevYm.toString(), "쇼핑", 225_000L),
+				// Current month category budgets (same ratios)
+				new CategoryBudget(StatsPeriod.MONTHLY, currentYm.toString(), "식비", 450_000L),
+				new CategoryBudget(StatsPeriod.MONTHLY, currentYm.toString(), "생활/마트", 300_000L),
+				new CategoryBudget(StatsPeriod.MONTHLY, currentYm.toString(), "카페/간식", 150_000L),
+				new CategoryBudget(StatsPeriod.MONTHLY, currentYm.toString(), "교통", 150_000L),
+				new CategoryBudget(StatsPeriod.MONTHLY, currentYm.toString(), "쇼핑", 225_000L),
+				// Current week category budgets (proportional to 300,000)
+				new CategoryBudget(StatsPeriod.WEEKLY, thisWeekMonday.toString(), "식비", 90_000L),
+				new CategoryBudget(StatsPeriod.WEEKLY, thisWeekMonday.toString(), "생활/마트", 60_000L),
+				new CategoryBudget(StatsPeriod.WEEKLY, thisWeekMonday.toString(), "카페/간식", 30_000L),
+				new CategoryBudget(StatsPeriod.WEEKLY, thisWeekMonday.toString(), "교통", 30_000L),
+				new CategoryBudget(StatsPeriod.WEEKLY, thisWeekMonday.toString(), "쇼핑", 45_000L)));
 
 		ledgerEntryRepository.saveAll(List.of(
 				new LedgerEntry(today, TransactionType.EXPENSE, "식비", "점심 김치찌개", 11_000L,

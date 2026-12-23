@@ -67,6 +67,13 @@ public class AssetService {
 				request.balance(),
 				included,
 				memo));
+		if (saved.getBalance() != null && saved.getBalance() > 0L) {
+			balanceHistoryRepository.save(new AssetBalanceHistory(
+					saved.getId(),
+					0L,
+					saved.getBalance(),
+					"처음 금액 입력"));
+		}
 		return AssetResponse.from(saved);
 	}
 

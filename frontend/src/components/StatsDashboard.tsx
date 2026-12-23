@@ -1,4 +1,11 @@
-import { ChevronLeft, ChevronRight, RotateCcw, TrendingDown, TrendingUp } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  CornerDownRight,
+  RotateCcw,
+  TrendingDown,
+  TrendingUp,
+} from 'lucide-react';
 import type { LedgerSummary, StatsPeriod } from '../types/ledger';
 import { getBudgetAmount, getPeriodKeyFromSelection, type BudgetMap } from '../utils/budget';
 import { formatCompactWon, formatFullKoreanDate, formatWeekRange, formatWon } from '../utils/format';
@@ -172,7 +179,11 @@ export function StatsDashboard({
         </div>
 
         {creditCardExpense > 0 && totalExpense > 0 && (
-          <div className="expense-split-box" aria-label="일반 및 신용 지출 비율">
+          <div className="expense-split-box" aria-label="지출 구성 일반 및 신용 비율">
+            <div className="expense-split-header">
+              <CornerDownRight size={13} />
+              <span>지출 구성</span>
+            </div>
             <div className="expense-split-meta">
               <span className="split-item">
                 <i className="split-dot regular" />
@@ -268,7 +279,6 @@ export function StatsDashboard({
       <section className="card" aria-label="카테고리별 지출 통계">
         <div className="card-header">
           <h2>카테고리별 지출</h2>
-          <span className="hint-text">터치 시 거래 내역 필터</span>
         </div>
 
         {categories.length === 0 ? (

@@ -1258,12 +1258,12 @@ export function SettingsView({
   if (section === 'stats-settings') {
     return (
       <div className="settings-stack">
-        <SubHeader title="통계 설정" />
+        <SubHeader title="가계부 설정" />
 
         <section className="card">
           <div className="card-header">
-            <h2>기본 통계 기간</h2>
-            <span className="hint-text">앱 시작 시 처음 보이는 기간</span>
+            <h2>기본 조회 기간</h2>
+            <span className="hint-text">가계부 열 때 처음 보이는 기간</span>
           </div>
           <div className="segmented-control four-col">
             {PERIOD_ORDER.map((p) => (
@@ -1283,7 +1283,7 @@ export function SettingsView({
           <div className="setting-row">
             <div className="setting-row-info">
               <strong>수입 - 지출 잔액 표시</strong>
-              <span>끄면 통계 요약 카드에 지출과 수입만 표시됩니다</span>
+              <span>끄면 가계부 요약 카드에 지출과 수입만 표시됩니다</span>
             </div>
             <button
               type="button"
@@ -1303,7 +1303,7 @@ export function SettingsView({
           <div className="setting-row">
             <div className="setting-row-info">
               <strong>목표 예산 · 남은 예산 표시</strong>
-              <span>통계 요약 카드 아래에 기간별 예산 진행률을 표시합니다</span>
+              <span>가계부 요약 카드 아래에 기간별 예산 진행률을 표시합니다</span>
             </div>
             <button
               type="button"
@@ -1406,7 +1406,7 @@ export function SettingsView({
     <div className="settings-stack">
       <header className="section-title-block">
         <h2>더보기</h2>
-        <p>자산·카드·결제수단·통계 화면 옵션을 관리합니다.</p>
+        <p>자산·카드·결제수단·가계부 화면 옵션을 관리합니다.</p>
       </header>
 
       <section className="card menu-card">
@@ -1510,7 +1510,7 @@ export function SettingsView({
               <SlidersHorizontal size={18} />
             </span>
             <div className="menu-text">
-              <strong>통계 설정</strong>
+              <strong>가계부 설정</strong>
               <span>기본 기간 · 잔액 표시 · 예산 현황 표시</span>
             </div>
           </div>

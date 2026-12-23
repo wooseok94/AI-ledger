@@ -109,6 +109,22 @@ export interface BudgetUpsertPayload {
   amount: number;
 }
 
+export interface CategoryBudgetRecord {
+  id: number | null;
+  period: StatsPeriod;
+  periodKey: string;
+  category: string;
+  amount: number;
+  updatedAt: string | null;
+}
+
+export interface CategoryBudgetUpsertPayload {
+  period: StatsPeriod;
+  periodKey: string;
+  category: string;
+  amount: number;
+}
+
 export type RoundingUnit = 1 | 10 | 100 | 1000;
 
 export const ASSET_TYPE_LABELS: Record<AssetType, string> = {

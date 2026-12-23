@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Wallet } from 'lucide-react';
 import { ledgerApi, type PeriodQuery } from './api/ledgerApi';
 import { AssetsView } from './components/AssetsView';
@@ -15,6 +15,7 @@ import type {
   AssetOverview,
   BudgetUpsertPayload,
   CardItem,
+  CategoryBudgetUpsertPayload,
   ComposerDraftState,
   CreateAssetPayload,
   CreateCardPayload,
@@ -29,7 +30,12 @@ import type {
   UpdateCardPayload,
   UpdateLedgerEntryPayload,
 } from './types/ledger';
-import { budgetsToMap, type BudgetMap } from './utils/budget';
+import {
+  budgetsToMap,
+  categoryBudgetsToMap,
+  type BudgetMap,
+  type CategoryBudgetMap,
+} from './utils/budget';
 import { getTodayIso, getWeekBounds, shiftIsoDate } from './utils/format';
 import {
   EMPTY_DRAFT,
@@ -66,9 +72,11 @@ export default function App() {
   const [assetOverview, setAssetOverview] = useState<AssetOverview | null>(null);
   const [cards, setCards] = useState<CardItem[]>([]);
   const [budgetMap, setBudgetMap] = useState<BudgetMap>({});
+  const [categoryBudgetMap, setCategoryBudgetMap] = useState<CategoryBudgetMap>({});
   const [entries, setEntries] = useState<LedgerEntry[]>([]);
   const [summary, setSummary] = useState<LedgerSummary | null>(null);
   const [loadingStats, setLoadingStats] = useState(true);
+  const entryListAnchorRef = useRef<HTMLDivElement | null>(null);
 
   const [parsing, setParsing] = useState(false);
   const [savingDrafts, setSavingDrafts] = useState(false);
@@ -143,14 +151,16 @@ export default function App() {
 
   const loadAssetsCardsBudgets = useCallback(async () => {
     try {
-      const [overview, fetchedCards, fetchedBudgets] = await Promise.all([
+      const [overview, fetchedCards, fetchedBudgets, fetchedCatBudgets] = await Promise.all([
         ledgerApi.getAssets(),
         ledgerApi.getCards(),
         ledgerApi.getBudgets(),
+        ledgerApi.getCategoryBudgets(),
       ]);
       setAssetOverview(overview);
       setCards(fetchedCards);
       setBudgetMap(budgetsToMap(fetchedBudgets));
+      setCategoryBudgetMap(categoryBudgetsToMap(fetchedCatBudgets));
     } catch {
       // backend might be restarting; main load reports connection error
     }
@@ -533,19 +543,27 @@ export default function App() {
     showToast('설정이 저장되었습니다.');
   }
 
-  async function handleUpsertBudgets(
-    payloads: BudgetUpsertPayload[],
+  async function handleSaveBudgetsAndCategories(
+    budgetPayloads: BudgetUpsertPayload[],
+    categoryPayloads: CategoryBudgetUpsertPayload[],
     toastMsg?: string
   ): Promise<boolean> {
     setErrorMessage(null);
     try {
-      if (payloads.length === 1) {
-        await ledgerApi.upsertBudget(payloads[0]);
-      } else {
-        await ledgerApi.batchUpsertBudgets(payloads);
+      if (budgetPayloads.length === 1) {
+        await ledgerApi.upsertBudget(budgetPayloads[0]);
+      } else if (budgetPayloads.length > 1) {
+        await ledgerApi.batchUpsertBudgets(budgetPayloads);
       }
-      const latest = await ledgerApi.getBudgets();
-      setBudgetMap(budgetsToMap(latest));
+      if (categoryPayloads.length > 0) {
+        await ledgerApi.batchUpsertCategoryBudgets(categoryPayloads);
+      }
+      const [latestBudgets, latestCatBudgets] = await Promise.all([
+        ledgerApi.getBudgets(),
+        ledgerApi.getCategoryBudgets(),
+      ]);
+      setBudgetMap(budgetsToMap(latestBudgets));
+      setCategoryBudgetMap(categoryBudgetsToMap(latestCatBudgets));
       showToast(toastMsg ?? '예산이 저장되었습니다.');
       return true;
     } catch (err) {
@@ -644,8 +662,17 @@ export default function App() {
                 setPeriod('MONTHLY');
               }}
               onToggleCategoryFilter={(cat) => {
-                setEntryCategoryFilter((prev) => (prev === cat ? null : cat));
+                const nextCat = entryCategoryFilter === cat ? null : cat;
+                setEntryCategoryFilter(nextCat);
                 setEntryTypeFilter('EXPENSE');
+                if (nextCat) {
+                  window.requestAnimationFrame(() => {
+                    entryListAnchorRef.current?.scrollIntoView({
+                      behavior: 'smooth',
+                      block: 'start',
+                    });
+                  });
+                }
               }}
               onOpenBudgetSetting={() => {
                 setSheetOpen(false);
@@ -653,24 +680,26 @@ export default function App() {
               }}
             />
 
-            <EntryList
-              entries={entries}
-              loading={loadingStats}
-              typeFilter={entryTypeFilter}
-              categoryFilter={entryCategoryFilter}
-              expenseCategories={settings.expenseCategories}
-              incomeCategories={settings.incomeCategories}
-              paymentMethods={paymentMethods}
-              incomeAssetNames={incomeAssetNames}
-              onChangeTypeFilter={(next) => {
-                setEntryTypeFilter(next);
-                setEntryCategoryFilter(null);
-              }}
-              onChangeCategoryFilter={setEntryCategoryFilter}
-              onAddCategory={handleAddCategory}
-              onUpdate={handleUpdateEntry}
-              onDelete={handleDeleteEntry}
-            />
+            <div ref={entryListAnchorRef} className="entry-list-scroll-anchor">
+              <EntryList
+                entries={entries}
+                loading={loadingStats}
+                typeFilter={entryTypeFilter}
+                categoryFilter={entryCategoryFilter}
+                expenseCategories={settings.expenseCategories}
+                incomeCategories={settings.incomeCategories}
+                paymentMethods={paymentMethods}
+                incomeAssetNames={incomeAssetNames}
+                onChangeTypeFilter={(next) => {
+                  setEntryTypeFilter(next);
+                  setEntryCategoryFilter(null);
+                }}
+                onChangeCategoryFilter={setEntryCategoryFilter}
+                onAddCategory={handleAddCategory}
+                onUpdate={handleUpdateEntry}
+                onDelete={handleDeleteEntry}
+              />
+            </div>
           </>
         )}
 
@@ -683,7 +712,12 @@ export default function App() {
         )}
 
         {activeTab === 'budget' && (
-          <BudgetView budgetMap={budgetMap} onUpsertBudgets={handleUpsertBudgets} />
+          <BudgetView
+            budgetMap={budgetMap}
+            categoryBudgetMap={categoryBudgetMap}
+            expenseCategories={settings.expenseCategories}
+            onSaveBudgetsAndCategories={handleSaveBudgetsAndCategories}
+          />
         )}
 
         {activeTab === 'more' && (

@@ -1,7 +1,47 @@
-import type { BudgetRecord, RoundingUnit, StatsPeriod } from '../types/ledger';
+import type {
+  BudgetRecord,
+  CategoryBudgetRecord,
+  RoundingUnit,
+  StatsPeriod,
+} from '../types/ledger';
 import { getWeekBounds, shiftIsoDate } from './format';
 
 export type BudgetMap = Record<string, number>;
+/** Keyed by `${period}:${periodKey}` -> Record<category, amount> */
+export type CategoryBudgetMap = Record<string, Record<string, number>>;
+
+export function categoryBudgetsToMap(records: CategoryBudgetRecord[]): CategoryBudgetMap {
+  const map: CategoryBudgetMap = {};
+  for (const rec of records) {
+    if (rec.amount > 0) {
+      const key = makeBudgetMapKey(rec.period, rec.periodKey);
+      if (!map[key]) map[key] = {};
+      map[key][rec.category] = rec.amount;
+    }
+  }
+  return map;
+}
+
+export function getCategoryBudgetsForPeriod(
+  map: CategoryBudgetMap,
+  period: StatsPeriod,
+  periodKey: string
+): Record<string, number> {
+  return map[makeBudgetMapKey(period, periodKey)] ?? {};
+}
+
+/**
+ * Resolves the owning calendar month (YYYY-MM) for a given week Monday (ISO Thursday rule).
+ */
+export function getOwningYearMonthForWeek(mondayIso: string): {
+  year: number;
+  month: number;
+  key: string;
+} {
+  const thursday = shiftIsoDate(mondayIso, 3);
+  const [year, month] = thursday.split('-').map(Number);
+  return { year, month, key: formatYearMonthKey(year, month) };
+}
 
 export function makeBudgetMapKey(period: StatsPeriod, periodKey: string): string {
   return `${period}:${periodKey}`;

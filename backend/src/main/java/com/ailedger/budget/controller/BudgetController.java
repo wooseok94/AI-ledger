@@ -1,8 +1,11 @@
 package com.ailedger.budget.controller;
 
 import com.ailedger.budget.dto.BatchUpsertBudgetsRequest;
+import com.ailedger.budget.dto.BatchUpsertCategoryBudgetsRequest;
 import com.ailedger.budget.dto.BudgetResponse;
+import com.ailedger.budget.dto.CategoryBudgetResponse;
 import com.ailedger.budget.dto.UpsertBudgetRequest;
+import com.ailedger.budget.dto.UpsertCategoryBudgetRequest;
 import com.ailedger.budget.service.BudgetService;
 import com.ailedger.ledger.domain.StatsPeriod;
 import jakarta.validation.Valid;
@@ -37,5 +40,24 @@ public class BudgetController {
 	@PutMapping("/batch")
 	public List<BudgetResponse> batchUpsert(@Valid @RequestBody BatchUpsertBudgetsRequest request) {
 		return budgetService.batchUpsert(request);
+	}
+
+	@GetMapping("/categories")
+	public List<CategoryBudgetResponse> getCategoryBudgets(
+			@RequestParam(required = false) StatsPeriod period,
+			@RequestParam(required = false) String periodKey) {
+		return budgetService.getCategoryBudgets(period, periodKey);
+	}
+
+	@PutMapping("/categories")
+	public CategoryBudgetResponse upsertCategoryBudget(
+			@Valid @RequestBody UpsertCategoryBudgetRequest request) {
+		return budgetService.upsertCategoryBudget(request);
+	}
+
+	@PutMapping("/categories/batch")
+	public List<CategoryBudgetResponse> batchUpsertCategoryBudgets(
+			@Valid @RequestBody BatchUpsertCategoryBudgetsRequest request) {
+		return budgetService.batchUpsertCategoryBudgets(request);
 	}
 }

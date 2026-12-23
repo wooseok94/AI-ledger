@@ -2187,10 +2187,36 @@ html.dark .adj-badge {
 }
 
 .expense-split-box {
-  margin-top: 0.8rem;
-  padding: 0.65rem 0.8rem;
+  position: relative;
+  margin-top: 0.92rem;
+  padding: 0.68rem 0.85rem;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(15, 23, 42, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+/* Pointer arrow connecting directly under the left "지출" metric column */
+.expense-split-box::before {
+  content: '';
+  position: absolute;
+  top: -7px;
+  left: 24%;
+  width: 12px;
+  height: 12px;
+  background: rgba(15, 23, 42, 0.22);
+  border-left: 1px solid rgba(255, 255, 255, 0.14);
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  transform: translateX(-50%) rotate(45deg);
+}
+
+.expense-split-header {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.78);
+  margin-bottom: 0.35rem;
 }
 
 .expense-split-meta {
@@ -2199,9 +2225,9 @@ html.dark .adj-badge {
   align-items: center;
   justify-content: space-between;
   gap: 0.4rem;
-  font-size: 0.75rem;
+  font-size: 0.76rem;
   font-weight: 700;
-  margin-bottom: 0.42rem;
+  margin-bottom: 0.44rem;
 }
 
 .split-item {
@@ -2211,18 +2237,19 @@ html.dark .adj-badge {
 }
 
 .split-dot {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 999px;
   display: inline-block;
 }
 
+/* Option A: Mint/Emerald (일반) & Amber/Gold (신용) */
 .split-dot.regular {
-  background: #93c5fd;
+  background: #34d399;
 }
 
 .split-dot.credit {
-  background: #fda4af;
+  background: #fbbf24;
 }
 
 .dual-ratio-track {
@@ -2235,13 +2262,13 @@ html.dark .adj-badge {
 
 .dual-ratio-regular {
   height: 100%;
-  background: #93c5fd;
+  background: #34d399;
   transition: width 0.3s ease;
 }
 
 .dual-ratio-credit {
   height: 100%;
-  background: #fb7185;
+  background: #fbbf24;
   transition: width 0.3s ease;
 }
 
@@ -2600,4 +2627,185 @@ html.dark .adj-badge {
   display: grid;
   grid-template-columns: 1fr 1.3fr;
   gap: 0.5rem;
+}
+
+/* v0.11.0 budget goal display, category budgets & sliders, scroll anchor, initial asset badge */
+.entry-list-scroll-anchor {
+  scroll-margin-top: 72px;
+}
+
+.adj-badge.initial {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.budget-goal-card {
+  padding: 1rem 1.05rem;
+}
+
+.budget-goal-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+}
+
+.budget-goal-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.32rem;
+  min-width: 0;
+}
+
+.budget-goal-label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.budget-goal-amount {
+  font-size: 1.4rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.modal-split-section {
+  margin-top: 0.9rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--border);
+}
+
+.cat-alloc-summary {
+  padding: 0.72rem 0.82rem;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+
+.cat-alloc-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  font-size: 0.78rem;
+  margin-bottom: 0.45rem;
+}
+
+.cat-budget-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.cat-budget-row {
+  width: 100%;
+  padding: 0.65rem 0.72rem;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 0.42rem;
+  transition: border-color 0.15s ease;
+}
+
+.cat-budget-row:hover {
+  border-color: var(--primary);
+}
+
+.cat-budget-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.cat-budget-name-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.86rem;
+}
+
+.cat-weight-pill {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 0.12rem 0.44rem;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.cat-budget-numbers {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.25rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.cat-slider-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.72rem;
+  max-height: 44vh;
+  overflow-y: auto;
+  padding-right: 0.15rem;
+}
+
+.cat-slider-item {
+  padding: 0.68rem 0.78rem;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.cat-slider-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.cat-slider-amount-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.cat-slider-amount-box input {
+  width: 98px;
+  padding: 0.32rem 0.48rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-align: right;
+}
+
+.cat-range-input {
+  width: 100%;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+.sync-ratio-check {
+  padding: 0.55rem 0.65rem;
+  border-radius: 10px;
+  background: var(--surface-subtle);
 }
