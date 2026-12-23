@@ -18,10 +18,11 @@
 AI-ledger/
 ├── backend/              # Java 21 + Spring Boot (Gradle) REST API 서버 + Dockerfile
 ├── frontend/             # React + TypeScript + Vite PWA + Nginx Dockerfile
+├── k8s/                  # Kubernetes 매니페스트 & Kustomize (Namespace, StatefulSet, Deployment, Service)
 ├── docs/                 # 아키텍처, API 명세, DB 설계 문서
-├── .github/workflows/    # GitHub Actions CI (테스트 + Docker 이미지 빌드 검증)
+├── .github/workflows/    # GitHub Actions CI (테스트 + Docker 빌드 + k8s 매니페스트 검증)
 ├── docker-compose.yml    # PostgreSQL + Backend + Frontend 통합 오케스트레이션
-└── .env.example          # Docker 실행용 환경변수 템플릿
+└── .env.example          # Docker / Kubernetes 실행용 환경변수 템플릿
 ```
 
 ## 기술 스택
@@ -29,12 +30,20 @@ AI-ledger/
 | 영역 | 기술 |
 | :--- | :--- |
 | **Backend** | Java 21, Spring Boot, Gradle, Spring Data JPA, Validation |
-| **Database** | PostgreSQL 17 (Docker 영구 볼륨), H2 (로컬 개발) |
+| **Database** | PostgreSQL 17 (Docker 볼륨 / k8s PVC), H2 (로컬 개발) |
 | **LLM** | Google Gemini API (`gemini-3.5-flash-lite`) |
 | **Frontend** | React, TypeScript, Vite (PWA), Nginx |
-| **Infra / CI** | Docker, Docker Compose, GitHub Actions |
+| **Infra / CI** | Docker, Docker Compose, Kubernetes (`k8s/` + Kustomize), GitHub Actions |
 
 ## 버전 히스토리 (Changelog)
+
+### `v0.15.0` *(2026-12-23)*
+- **Kubernetes (`k8s/`) 매니페스트 및 Kustomize 배포 구성**:
+  - 전용 네임스페이스(`ai-ledger`), `ConfigMap`(`ai-ledger-config`), 시크릿 템플릿(`k8s/secret.example.yaml`, 실제 `secret.yaml`은 `.gitignore` 보호)
+  - PostgreSQL 17 `StatefulSet` + `1Gi` 영구 볼륨(`PVC`) + `pg_isready` 프로브
+  - Spring Boot `Deployment` (`startup`/`readiness`/`liveness` `/api/health` 프로브, 리소스 requests/limits) + `ClusterIP` 서비스
+  - Nginx Frontend `Deployment (replicas: 2)` + `LoadBalancer` 서비스 (`http://localhost:3000`)
+- **GitHub Actions CI에 Kubernetes 매니페스트 검증(`kubectl kustomize k8s/`) 추가**
 
 ### `v0.14.0` *(2026-12-23)*
 - **Docker + PostgreSQL 17 통합 구축 (`docker-compose.yml`)**: Named Volume(`ai_ledger_pgdata`)으로 컨테이너 재시작 후에도 가계부 데이터 영구 보존 + `pg_isready` 헬스체크 기반 순차 기동
@@ -193,7 +202,27 @@ AI-ledger/
 3. 접속 주소: `http://localhost:3000` *(Nginx가 `/api/*`를 백엔드 컨테이너로 자동 프록시)*
 4. 중지: `docker compose down` *(DB 볼륨 `ai_ledger_pgdata`는 유지됨)*
 
-### 방법 B. 로컬 개발 실행 (H2 인메모리 DB + 더미 데이터)
+### 방법 B. Kubernetes (Docker Desktop 내장 k8s + Kustomize)
+> Docker Compose가 `3000` 포트를 사용 중이라면 먼저 `docker compose down`으로 중지해 주세요.
+
+1. 로컬 이미지 빌드
+   ```bash
+   docker build -t ai-ledger-backend:local ./backend
+   docker build -t ai-ledger-frontend:local ./frontend
+   ```
+2. 네임스페이스 및 Secret 생성 (기존 `.env` 재사용)
+   ```bash
+   kubectl apply -f k8s/namespace.yaml
+   kubectl create secret generic ai-ledger-secret -n ai-ledger --from-env-file=.env --dry-run=client -o yaml | kubectl apply -f -
+   ```
+3. Kustomize 일괄 배포 및 확인
+   ```bash
+   kubectl apply -k k8s/
+   kubectl get pods,svc,pvc -n ai-ledger
+   ```
+4. 접속 주소: `http://localhost:3000` · 삭제: `kubectl delete -k k8s/`
+
+### 방법 C. 로컬 개발 실행 (H2 인메모리 DB + 더미 데이터)
 
 #### 1. Backend (Spring Boot)
 1. 로컬 설정 파일 생성 후 `GEMINI_API_KEY` 입력 (`.gitignore`로 보호됨)

@@ -1,4 +1,4 @@
-# AI-ledger 아키텍처 & 기능 명세 (`v0.14.0`)
+# AI-ledger 아키텍처 & 기능 명세 (`v0.15.0`)
 
 ## 1. 시스템 개요
 
@@ -8,17 +8,17 @@
 [Browser / Mobile PWA]
         │  http://localhost:3000
         ▼
-[Nginx 1.27 (frontend container)]
+[Nginx 1.27 (frontend container / k8s Deployment × 2 + LoadBalancer)]
    ├── /      ──▶ React + TypeScript SPA 정적 파일
-   └── /api/* ──▶ [Java 21 + Spring Boot (backend container)] ──▶ [Google Gemini API]
+   └── /api/* ──▶ [Java 21 + Spring Boot (backend container / k8s Deployment + Probes)] ──▶ [Google Gemini API]
                           │  Spring Data JPA (profile: postgres / default h2)
                           ▼
-                  [PostgreSQL 17 (ai_ledger_pgdata volume) / H2 Local]
+                  [PostgreSQL 17 (Docker Volume / k8s StatefulSet + 1Gi PVC) / H2 Local]
 ```
 
 ---
 
-## 2. 핵심 사용자 플로우 (`v0.14.0` 구현 기준)
+## 2. 핵심 사용자 플로우 (`v0.15.0` 구현 기준)
 
 ### 2-1. 하단 5버튼 네비게이션 (`가계부` · `자산` · `+` · `예산` · `더보기`)
 - **`가계부` 탭**:
@@ -88,7 +88,7 @@
 
 ---
 
-## 4. REST API 명세 (`v0.14.0`)
+## 4. REST API 명세 (`v0.15.0`)
 
 | Method | Path | 설명 |
 | :--- | :--- | :--- |

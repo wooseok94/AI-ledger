@@ -54,3 +54,12 @@ jobs:
           context: ./frontend
           push: false
           load: false
+
+  k8s-manifest-check:
+    name: Kubernetes Manifest Validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Render k8s manifests with kustomize
+        run: kubectl kustomize k8s/ > /dev/null
+

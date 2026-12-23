@@ -1,7 +1,9 @@
 # Secrets & local config (NEVER commit!)
 .env
 .env.*
-!.env.example
+!/.env.example
+docker_local/
+k8s/secret.yaml
 **/application-local.yml
 **/application-local.properties
 
