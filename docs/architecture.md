@@ -1,4 +1,4 @@
-# AI-ledger 아키텍처 & 기능 명세 (`v0.17.0`)
+# AI-ledger 아키텍처 & 기능 명세 (`v0.18.0`)
 
 ## 1. 시스템 개요
 
@@ -6,14 +6,14 @@
 
 ```text
 [Browser / Mobile PWA]
-        │  http://localhost:3000
+        │  https://<APP_DOMAIN> (EC2 Prod: Caddy :80/:443 자동 HTTPS) / http://localhost:3000 (Local)
         ▼
-[Nginx 1.27 (frontend container / k8s Deployment × 2 + LoadBalancer)]
-   ├── /      ──▶ React + TypeScript SPA 정적 파일
-   └── /api/* ──▶ [Java 21 + Spring Boot (backend container / k8s Deployment + Probes)] ──▶ [Google Gemini API]
-                          │  Spring Data JPA (profile: postgres / default h2)
-                          ▼
-                  [PostgreSQL 17 (Docker Volume / k8s StatefulSet + 1Gi PVC) / H2 Local]
+[Caddy 2 (EC2 Prod)] ──▶ [Nginx 1.27 (frontend container / k8s Deployment × 2)]
+                            ├── /      ──▶ React + TypeScript SPA 정적 파일
+                            └── /api/* ──▶ [Java 21 + Spring Boot (backend container)] ──▶ [Google Gemini API]
+                                                   │  Spring Data JPA (profile: postgres / default h2)
+                                                   ▼
+                                           [PostgreSQL 17 (Docker Volume / k8s StatefulSet + 1Gi PVC) / H2 Local]
 ```
 
 ---

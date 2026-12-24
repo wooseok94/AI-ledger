@@ -19,10 +19,12 @@ AI-ledger/
 ├── backend/              # Java 21 + Spring Boot (Gradle) REST API 서버 + Dockerfile
 ├── frontend/             # React + TypeScript + Vite PWA + Nginx Dockerfile
 ├── k8s/                  # Kubernetes 매니페스트 & Kustomize (Namespace, StatefulSet, Deployment, Service)
-├── docs/                 # 아키텍처, API 명세, DB 설계 문서
+├── deploy/               # AWS EC2 초기 세팅·재배포 스크립트 및 Caddyfile (자동 HTTPS)
+├── docs/                 # 아키텍처, API 명세, DB 설계, AWS EC2 배포 가이드 문서
 ├── .github/workflows/    # GitHub Actions CI (테스트 + Docker 빌드 + k8s 매니페스트 검증)
-├── docker-compose.yml    # PostgreSQL + Backend + Frontend 통합 오케스트레이션
-└── .env.example          # Docker / Kubernetes 실행용 환경변수 템플릿
+├── docker-compose.yml    # 로컬 Docker 통합 오케스트레이션 (PostgreSQL + Backend + Frontend)
+├── docker-compose.prod.yml # AWS EC2 운영용 Compose (Caddy 자동 HTTPS + 내부 포트 격리)
+└── .env.example          # Docker / Kubernetes / EC2 실행용 환경변수 템플릿
 ```
 
 ## 기술 스택
@@ -33,9 +35,17 @@ AI-ledger/
 | **Database** | PostgreSQL 17 (Docker 볼륨 / k8s PVC), H2 (로컬 개발) |
 | **LLM** | Google Gemini API (`gemini-3.5-flash-lite`) |
 | **Frontend** | React, TypeScript, Vite (PWA), Nginx |
-| **Infra / CI** | Docker, Docker Compose, Kubernetes (`k8s/` + Kustomize), GitHub Actions |
+| **Infra / CI** | AWS EC2, Caddy (Auto HTTPS), Docker, Docker Compose, Kubernetes (`k8s/` + Kustomize), GitHub Actions |
 
 ## 버전 히스토리 (Changelog)
+
+### `v0.18.0` *(2026-12-24)*
+- **AWS EC2 운영 배포 패키지 & Caddy 자동 HTTPS (`docker-compose.prod.yml`, `deploy/`)**:
+  - `docker-compose.prod.yml`: `Caddy 2` 리버스 프록시를 전면에 배치해 `80`/`443` 포트만 개방하고 `PostgreSQL(5432)`·`Backend(8080)`·`Frontend` 내부 포트는 외부 완전 차단 + `t3.micro`(1GB RAM) 최적화(`JAVA_TOOL_OPTIONS=-Xms128m -Xmx384m`)
+  - `deploy/Caddyfile`: DuckDNS 등 도메인(`APP_DOMAIN`) 기준 Let's Encrypt TLS 인증서 자동 발급·자동 갱신 및 보안 헤더(`HSTS`, `X-Content-Type-Options` 등) 적용
+  - `deploy/ec2-setup.sh` & `deploy/deploy.sh`: 2GB Swap 메모리 + Docker/Compose 자동 설치 및 1줄 재배포·미사용 이미지 정리 스크립트 (`.gitattributes` LF 고정)
+  - `frontend/nginx.conf`: Caddy 뒤에서 `X-Forwarded-Proto: https` 헤더가 백엔드까지 유지되도록 `map` 보강
+  - `docs/aws-ec2-deploy.md`: AWS EC2 + 탄력적 IP + DuckDNS + HTTPS 단계별 배포 매뉴얼 추가
 
 ### `v0.17.1` *(2026-12-24)*
 - **Docker/Nginx 리버스 프록시 `POST /api/auth/*` `403 Invalid CORS request` 수정**:
