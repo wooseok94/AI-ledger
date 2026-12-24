@@ -112,8 +112,14 @@ cd ~/AI-ledger
 bash deploy/deploy.sh
 ```
 
-## 6. PostgreSQL 백업 명령 (권장)
+## 6. PostgreSQL 자동 백업 (권장)
+
+14일 보관 gzip 자동 백업 스크립트(`deploy/backup-db.sh`)가 포함되어 있습니다.
 
 ```bash
-docker exec ai-ledger-postgres pg_dump -U ailedger ailedger > backup_$(date +%Y%m%d).sql
+# 1회 수동 테스트
+bash ~/AI-ledger/deploy/backup-db.sh
+
+# 매일 새벽 4시 자동 백업 crontab 등록
+(crontab -l 2>/dev/null; echo "0 4 * * * /home/ubuntu/AI-ledger/deploy/backup-db.sh >> /home/ubuntu/backups/backup.log 2>&1") | crontab -
 ```

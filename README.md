@@ -32,12 +32,23 @@ AI-ledger/
 | 영역 | 기술 |
 | :--- | :--- |
 | **Backend** | Java 21, Spring Boot, Spring Security, JWT (HS256), Gradle, Spring Data JPA, Validation |
-| **Database** | PostgreSQL 17 (Docker 볼륨 / k8s PVC), H2 (로컬 개발) |
+| **Database** | PostgreSQL 17 (Flyway 마이그레이션 · Docker 볼륨 / k8s PVC), H2 (로컬 개발) |
 | **LLM** | Google Gemini API (`gemini-3.5-flash-lite`) |
-| **Frontend** | React, TypeScript, Vite (PWA), Nginx |
+| **Frontend** | React, TypeScript, Vite (PWA · Code Splitting), Vitest, Nginx |
 | **Infra / CI** | AWS EC2, Caddy (Auto HTTPS), Docker, Docker Compose, Kubernetes (`k8s/` + Kustomize), GitHub Actions |
 
 ## 버전 히스토리 (Changelog)
+
+### `v0.20.0` *(2026-12-24)*
+- **프론트엔드 아키텍처 모듈화 & UX 정리 (Phase 3)**:
+  - 초대형 `SettingsView.tsx`(2,915줄)를 9개 전용 서브 컴포넌트(`src/components/settings/*`)와 최상위 `SubHeader`로 분리
+  - 공용 UI 프리미티브(`BottomSheet`, `ConfirmDialog`, `ErrorBoundary`, `ExpenseSplitHero`) 추출: `window.confirm`/`window.alert` 전면 제거, 중복 225줄 스타일 프리뷰 통합, ESC/스크롤 잠금 통일
+  - `React.lazy` + `Suspense` 탭 코드 스플리팅 적용(초기 번들 392kB → 302kB), 미사용 레거시 CSS(`split-mini-preview` 220줄 등) 제거, `100dvh`·380px 소형 모바일 대응·`:focus-visible`·`prefers-reduced-motion` 추가
+  - `Vitest` 단위 테스트(`format`, `budget`, `storage` 사용자/가계부 격리) 도입 및 GitHub Actions CI 연동
+- **프로덕션 운영 인프라 고도화 (Phase 4)**:
+  - **Flyway DB 마이그레이션 도입**(`V1__initial_schema.sql`, `V2__ensure_indexes_and_column_lengths.sql`): `postgres` 운영 프로파일을 `ddl-auto: validate` + `baseline-on-migrate: true`로 전환해 기존 EC2 DB 무중단 업그레이드 및 스키마 이력 관리 보장
+  - **`docker-compose.prod.yml` & 자동 백업**: 컨테이너 로그 로테이션(`10m × 3`), `t3.micro` 서비스별 `mem_limit` 및 PostgreSQL 저메모리 튜닝(`shared_buffers=128MB`, `max_connections=50`), 14일 보관 gzip 자동 백업 스크립트(`deploy/backup-db.sh`) 추가
+  - **Nginx · Caddy · k8s 보안 강화**: `nginx.conf`에 `/api/auth/`·`/api/ledger/parse` Rate Limiting(`429`), `client_max_body_size 1m`, `index.html` `no-cache`, 보안 헤더 추가; `k8s/` `CORS_ALLOWED_ORIGINS` 및 non-root `securityContext` 반영
 
 ### `v0.19.0` *(2026-12-24)*
 - **보안 하드닝 (Phase 1)**:

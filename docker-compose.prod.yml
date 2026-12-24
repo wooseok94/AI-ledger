@@ -1,8 +1,24 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   postgres:
     image: postgres:17-alpine
     container_name: ai-ledger-postgres
     restart: unless-stopped
+    mem_limit: 256m
+    logging: *default-logging
+    command:
+      - "postgres"
+      - "-c"
+      - "shared_buffers=128MB"
+      - "-c"
+      - "work_mem=4MB"
+      - "-c"
+      - "max_connections=50"
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-ailedger}
       POSTGRES_USER: ${POSTGRES_USER:-ailedger}
@@ -22,6 +38,8 @@ services:
       dockerfile: Dockerfile
     container_name: ai-ledger-backend
     restart: unless-stopped
+    mem_limit: 512m
+    logging: *default-logging
     depends_on:
       postgres:
         condition: service_healthy
@@ -46,6 +64,8 @@ services:
       dockerfile: Dockerfile
     container_name: ai-ledger-frontend
     restart: unless-stopped
+    mem_limit: 64m
+    logging: *default-logging
     depends_on:
       backend:
         condition: service_healthy
@@ -54,6 +74,8 @@ services:
     image: caddy:2-alpine
     container_name: ai-ledger-caddy
     restart: unless-stopped
+    mem_limit: 96m
+    logging: *default-logging
     depends_on:
       frontend:
         condition: service_healthy

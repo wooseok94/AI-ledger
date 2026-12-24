@@ -10,6 +10,10 @@ export type BudgetMap = Record<string, number>;
 /** Keyed by `${period}:${periodKey}` -> Record<category, amount> */
 export type CategoryBudgetMap = Record<string, Record<string, number>>;
 
+function makeBudgetMapKey(period: StatsPeriod, periodKey: string): string {
+  return `${period}:${periodKey}`;
+}
+
 export function categoryBudgetsToMap(records: CategoryBudgetRecord[]): CategoryBudgetMap {
   const map: CategoryBudgetMap = {};
   for (const rec of records) {
@@ -28,23 +32,6 @@ export function getCategoryBudgetsForPeriod(
   periodKey: string
 ): Record<string, number> {
   return map[makeBudgetMapKey(period, periodKey)] ?? {};
-}
-
-/**
- * Resolves the owning calendar month (YYYY-MM) for a given week Monday (ISO Thursday rule).
- */
-export function getOwningYearMonthForWeek(mondayIso: string): {
-  year: number;
-  month: number;
-  key: string;
-} {
-  const thursday = shiftIsoDate(mondayIso, 3);
-  const [year, month] = thursday.split('-').map(Number);
-  return { year, month, key: formatYearMonthKey(year, month) };
-}
-
-export function makeBudgetMapKey(period: StatsPeriod, periodKey: string): string {
-  return `${period}:${periodKey}`;
 }
 
 export function budgetsToMap(records: BudgetRecord[]): BudgetMap {
@@ -83,17 +70,6 @@ export function formatYearMonthKey(year: number, month: number): string {
   return `${year}-${String(month).padStart(2, '0')}`;
 }
 
-export function getPreviousYearMonthKey(year: number, month: number): {
-  year: number;
-  month: number;
-  key: string;
-} {
-  if (month === 1) {
-    return { year: year - 1, month: 12, key: formatYearMonthKey(year - 1, 12) };
-  }
-  return { year, month: month - 1, key: formatYearMonthKey(year, month - 1) };
-}
-
 export function roundByUnit(value: number, unit: RoundingUnit): number {
   if (value <= 0) return 0;
   return Math.round(value / unit) * unit;
@@ -107,43 +83,8 @@ export function getWeekDateKeys(mondayIso: string): string[] {
   return days;
 }
 
-export function getDaysInMonth(year: number, month: number): number {
+function getDaysInMonth(year: number, month: number): number {
   return new Date(year, month, 0).getDate();
-}
-
-export function getMonthDateKeys(year: number, month: number): string[] {
-  const count = getDaysInMonth(year, month);
-  const ym = formatYearMonthKey(year, month);
-  const keys: string[] = [];
-  for (let d = 1; d <= count; d += 1) {
-    keys.push(`${ym}-${String(d).padStart(2, '0')}`);
-  }
-  return keys;
-}
-
-/**
- * Returns the Monday ISO keys of weeks belonging to the given year/month
- * (ISO rule: a week Mon-Sun belongs to the month containing its Thursday).
- */
-export function getMonthWeekMondayKeys(year: number, month: number): string[] {
-  const firstDayIso = `${formatYearMonthKey(year, month)}-01`;
-  const lastDay = getDaysInMonth(year, month);
-  const lastDayIso = `${formatYearMonthKey(year, month)}-${String(lastDay).padStart(2, '0')}`;
-
-  const firstMonday = getWeekBounds(firstDayIso).start;
-  const lastMonday = getWeekBounds(lastDayIso).start;
-
-  const mondays: string[] = [];
-  let cursor = firstMonday;
-  while (cursor <= lastMonday) {
-    const thursday = shiftIsoDate(cursor, 3);
-    const [ty, tm] = thursday.split('-').map(Number);
-    if (ty === year && tm === month) {
-      mondays.push(cursor);
-    }
-    cursor = shiftIsoDate(cursor, 7);
-  }
-  return mondays;
 }
 
 export interface CalendarCell {

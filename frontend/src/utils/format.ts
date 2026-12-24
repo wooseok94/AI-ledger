@@ -91,3 +91,13 @@ export function formatWeekRange(isoDate: string): string {
   }
   return `${sm}월 ${sd}일 ~ ${em}월 ${ed}일`;
 }
+
+export function formatShortTimestamp(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  const m = date.getMonth() + 1;
+  const d = date.getDate();
+  const hh = String(date.getHours()).padStart(2, '0');
+  const mm = String(date.getMinutes()).padStart(2, '0');
+  return `${m}/${d} ${hh}:${mm}`;
+}

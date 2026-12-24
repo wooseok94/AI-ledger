@@ -1,14 +1,21 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Users, Wallet, X } from 'lucide-react';
 import { ledgerApi, setAuthExpiredHandler, type PeriodQuery } from './api/ledgerApi';
-import { AssetsView } from './components/AssetsView';
 import { AuthView, type SignupSubmitResult } from './components/AuthView';
 import { BottomNav } from './components/BottomNav';
-import { BudgetView } from './components/BudgetView';
 import { EntryList, type EntryTypeFilter } from './components/EntryList';
 import { InputBottomSheet } from './components/InputBottomSheet';
-import { SettingsView } from './components/SettingsView';
 import { StatsDashboard } from './components/StatsDashboard';
+
+const AssetsView = lazy(() =>
+  import('./components/AssetsView').then((m) => ({ default: m.AssetsView }))
+);
+const BudgetView = lazy(() =>
+  import('./components/BudgetView').then((m) => ({ default: m.BudgetView }))
+);
+const SettingsView = lazy(() =>
+  import('./components/SettingsView').then((m) => ({ default: m.SettingsView }))
+);
 import type {
   ActiveTab,
   AdminUserItem,
@@ -964,7 +971,11 @@ export default function App() {
             </span>
             <div>
               <h1>AI-ledger</h1>
-              <p className="top-bar-book-sub" onClick={() => openMoreSection('books')}>
+              <button
+                type="button"
+                className="top-bar-book-sub"
+                onClick={() => openMoreSection('books')}
+              >
                 <span>{activeBook ? activeBook.name : 'LLM 대화형 가계부'}</span>
                 {activeBook && activeBook.memberCount >= 2 && (
                   <span className="top-bar-member-chip">
@@ -972,7 +983,7 @@ export default function App() {
                     {activeBook.memberCount}
                   </span>
                 )}
-              </p>
+              </button>
             </div>
           </div>
 
@@ -1088,72 +1099,74 @@ export default function App() {
           </>
         )}
 
-        {activeTab === 'assets' && (
-          <AssetsView
-            assetOverview={assetOverview}
-            creditCardBills={creditCardBills}
-            onSaveSelectedAssets={handleSaveSelectedAssets}
-            onPayCreditCardBill={handlePayCreditCardBill}
-            onOpenAssetManage={() => openMoreSection('assets')}
-          />
-        )}
+        <Suspense fallback={<div className="empty-state">화면을 불러오는 중...</div>}>
+          {activeTab === 'assets' && (
+            <AssetsView
+              assetOverview={assetOverview}
+              creditCardBills={creditCardBills}
+              onSaveSelectedAssets={handleSaveSelectedAssets}
+              onPayCreditCardBill={handlePayCreditCardBill}
+              onOpenAssetManage={() => openMoreSection('assets')}
+            />
+          )}
 
-        {activeTab === 'budget' && (
-          <BudgetView
-            budgetMode={settings.budgetMode}
-            budgetMap={budgetMap}
-            categoryBudgetMap={categoryBudgetMap}
-            expenseCategories={settings.expenseCategories}
-            onSaveBudgetsAndCategories={handleSaveBudgetsAndCategories}
-          />
-        )}
+          {activeTab === 'budget' && (
+            <BudgetView
+              budgetMode={settings.budgetMode}
+              budgetMap={budgetMap}
+              categoryBudgetMap={categoryBudgetMap}
+              expenseCategories={settings.expenseCategories}
+              onSaveBudgetsAndCategories={handleSaveBudgetsAndCategories}
+            />
+          )}
 
-        {activeTab === 'more' && (
-          <SettingsView
-            section={moreSection}
-            user={authUser}
-            books={books}
-            adminUsers={adminUsers}
-            loadingAdminUsers={loadingAdminUsers}
-            settings={settings}
-            paymentMethods={paymentMethods}
-            cards={cards}
-            health={health}
-            checkingHealth={checkingHealth}
-            inputHistory={inputHistory}
-            assetOverview={assetOverview}
-            onChangeSection={setMoreSection}
-            onSaveSettings={handleSaveSettings}
-            onChangeBudgetMode={handleChangeBudgetMode}
-            onCreateBook={handleCreateBook}
-            onJoinBook={handleJoinBook}
-            onActivateBook={handleActivateBook}
-            onRenameBook={handleRenameBook}
-            onRegenerateInvite={handleRegenerateInvite}
-            onRefreshAdminUsers={refreshAdminUsers}
-            onApproveUser={handleApproveUser}
-            onRejectUser={handleRejectUser}
-            onDeleteUser={handleDeleteUser}
-            onLogout={handleLogout}
-            onAddCategory={handleAddCategory}
-            onRemoveCategories={handleRemoveCategories}
-            onCreateAsset={handleCreateAsset}
-            onUpdateAsset={handleUpdateAsset}
-            onDeleteAssets={handleDeleteAssets}
-            onCreateCard={handleCreateCard}
-            onUpdateCard={handleUpdateCard}
-            onDeleteCards={handleDeleteCards}
-            onRefreshHealth={() => void refreshHealth()}
-            onReuseHistory={handleReuseHistory}
-            onDeleteHistoryItem={(id) =>
-              setInputHistory((prev) => prev.filter((item) => item.id !== id))
-            }
-            onClearHistory={() => {
-              setInputHistory([]);
-              showToast('입력 기록을 모두 삭제했습니다.');
-            }}
-          />
-        )}
+          {activeTab === 'more' && (
+            <SettingsView
+              section={moreSection}
+              user={authUser}
+              books={books}
+              adminUsers={adminUsers}
+              loadingAdminUsers={loadingAdminUsers}
+              settings={settings}
+              paymentMethods={paymentMethods}
+              cards={cards}
+              health={health}
+              checkingHealth={checkingHealth}
+              inputHistory={inputHistory}
+              assetOverview={assetOverview}
+              onChangeSection={setMoreSection}
+              onSaveSettings={handleSaveSettings}
+              onChangeBudgetMode={handleChangeBudgetMode}
+              onCreateBook={handleCreateBook}
+              onJoinBook={handleJoinBook}
+              onActivateBook={handleActivateBook}
+              onRenameBook={handleRenameBook}
+              onRegenerateInvite={handleRegenerateInvite}
+              onRefreshAdminUsers={refreshAdminUsers}
+              onApproveUser={handleApproveUser}
+              onRejectUser={handleRejectUser}
+              onDeleteUser={handleDeleteUser}
+              onLogout={handleLogout}
+              onAddCategory={handleAddCategory}
+              onRemoveCategories={handleRemoveCategories}
+              onCreateAsset={handleCreateAsset}
+              onUpdateAsset={handleUpdateAsset}
+              onDeleteAssets={handleDeleteAssets}
+              onCreateCard={handleCreateCard}
+              onUpdateCard={handleUpdateCard}
+              onDeleteCards={handleDeleteCards}
+              onRefreshHealth={() => void refreshHealth()}
+              onReuseHistory={handleReuseHistory}
+              onDeleteHistoryItem={(id) =>
+                setInputHistory((prev) => prev.filter((item) => item.id !== id))
+              }
+              onClearHistory={() => {
+                setInputHistory([]);
+                showToast('입력 기록을 모두 삭제했습니다.');
+              }}
+            />
+          )}
+        </Suspense>
       </main>
 
       <InputBottomSheet

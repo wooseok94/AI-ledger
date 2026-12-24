@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Check, Filter, Pencil, Trash2, X } from 'lucide-react';
 import { CreatableSelect } from './CreatableSelect';
+import { ConfirmDialog } from './ui/ConfirmDialog';
 import type { LedgerEntry, TransactionType, UpdateLedgerEntryPayload } from '../types/ledger';
 import {
   formatKoreanDate,
@@ -47,6 +48,7 @@ export function EntryList({
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editForm, setEditForm] = useState<UpdateLedgerEntryPayload>({});
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<LedgerEntry | null>(null);
   const [filterPanelOpen, setFilterPanelOpen] = useState(false);
 
   function startEdit(entry: LedgerEntry) {
@@ -72,13 +74,13 @@ export function EntryList({
     }
   }
 
-  async function handleDelete(entry: LedgerEntry) {
-    if (!window.confirm(`"${entry.item}" (${formatWon(entry.amount)}) 내역을 삭제할까요?`)) {
-      return;
-    }
-    setBusyId(entry.id);
+  async function confirmDelete() {
+    if (!deleteTarget) return;
+    const target = deleteTarget;
+    setBusyId(target.id);
     try {
-      await onDelete(entry.id);
+      await onDelete(target.id);
+      setDeleteTarget(null);
     } finally {
       setBusyId(null);
     }
@@ -365,7 +367,7 @@ export function EntryList({
                             <button
                               type="button"
                               className="icon-btn danger"
-                              onClick={() => void handleDelete(entry)}
+                              onClick={() => setDeleteTarget(entry)}
                               disabled={isBusy}
                               aria-label="삭제"
                               title="삭제"
@@ -383,6 +385,20 @@ export function EntryList({
           })}
         </div>
       )}
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title="거래 내역 삭제"
+        subtitle={
+          deleteTarget ? `${deleteTarget.item} · ${formatWon(deleteTarget.amount)}` : undefined
+        }
+        description="삭제된 거래 내역은 복구할 수 없으며, 연동된 계좌 잔액은 자동으로 원복됩니다."
+        confirmLabel="삭제"
+        variant="danger"
+        busy={deleteTarget !== null && busyId === deleteTarget.id}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => void confirmDelete()}
+      />
     </section>
   );
 }
