@@ -2,6 +2,8 @@
 .env
 .env.*
 !/.env.example
+*.pem
+*.key
 docker_local/
 k8s/secret.yaml
 **/application-local.yml

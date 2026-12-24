@@ -87,7 +87,7 @@ public class AssetService {
 	@Transactional
 	public AssetResponse update(Long id, UpdateAssetRequest request) {
 		Long bookId = currentUserContext.requireActiveBookId();
-		Asset asset = assetRepository.findByIdAndBookId(id, bookId)
+		Asset asset = assetRepository.findByIdAndBookIdForUpdate(id, bookId)
 				.orElseThrow(() -> new ResourceNotFoundException("자산을 찾을 수 없습니다. id=" + id));
 
 		Long previousBalance = asset.getBalance();

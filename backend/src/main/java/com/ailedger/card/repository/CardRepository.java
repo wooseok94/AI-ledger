@@ -17,4 +17,6 @@ public interface CardRepository extends JpaRepository<Card, Long> {
 	@Modifying(clearAutomatically = true)
 	@Query("update Card c set c.linkedAssetId = null where c.linkedAssetId = :assetId")
 	void clearLinkedAssetReference(@Param("assetId") Long assetId);
+
+	void deleteByBookId(Long bookId);
 }

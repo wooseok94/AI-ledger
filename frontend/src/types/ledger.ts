@@ -304,6 +304,13 @@ export interface LedgerSummary {
   monthlyTrend: MonthlyTrend[];
 }
 
+export interface PublicHealthStatus {
+  status: string;
+  service: string;
+  demoAccountAvailable?: boolean;
+  timestamp: string;
+}
+
 export interface HealthStatus {
   status: string;
   service: string;
@@ -328,10 +335,7 @@ export interface UpdateLedgerEntryPayload {
   memo?: string;
 }
 
-export type PeriodBudgets = Record<StatsPeriod, number>;
-
 export interface AppSettings {
-  budgets: PeriodBudgets;
   defaultPaymentMethod: string;
   expenseCategories: string[];
   incomeCategories: string[];

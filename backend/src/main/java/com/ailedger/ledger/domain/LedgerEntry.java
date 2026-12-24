@@ -7,6 +7,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
@@ -14,7 +15,13 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 
 @Entity
-@Table(name = "ledger_entries")
+@Table(
+		name = "ledger_entries",
+		indexes = {
+				@Index(name = "idx_ledger_entries_book_date", columnList = "book_id, transactionDate"),
+				@Index(name = "idx_ledger_entries_book_asset", columnList = "book_id, asset_id"),
+				@Index(name = "idx_ledger_entries_book_payment", columnList = "book_id, paymentMethod")
+		})
 public class LedgerEntry {
 
 	@Id
@@ -46,11 +53,14 @@ public class LedgerEntry {
 	@Column(nullable = false)
 	private Long amount;
 
-	@Column(nullable = false, length = 40)
+	@Column(nullable = false, length = 100)
 	private String paymentMethod;
 
 	@Column(name = "asset_id")
 	private Long assetId;
+
+	@Column(name = "card_id")
+	private Long cardId;
 
 	@Column(length = 300)
 	private String memo;
@@ -184,6 +194,14 @@ public class LedgerEntry {
 
 	public Long getAssetId() {
 		return assetId;
+	}
+
+	public Long getCardId() {
+		return cardId;
+	}
+
+	public void setCardId(Long cardId) {
+		this.cardId = cardId;
 	}
 
 	public String getMemo() {

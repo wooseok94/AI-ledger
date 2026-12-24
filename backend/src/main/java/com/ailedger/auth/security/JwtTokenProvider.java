@@ -1,15 +1,19 @@
 package com.ailedger.auth.security;
 
+import jakarta.annotation.PostConstruct;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Base64;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -24,13 +28,32 @@ public class JwtTokenProvider {
 	private static final Base64.Encoder URL_ENCODER = Base64.getUrlEncoder().withoutPadding();
 	private static final Base64.Decoder URL_DECODER = Base64.getUrlDecoder();
 	private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+	private static final HexFormat HEX_FORMAT = HexFormat.of();
 
 	private final JwtProperties properties;
 	private final ObjectMapper objectMapper;
+	private final Environment environment;
 
-	public JwtTokenProvider(JwtProperties properties, ObjectMapper objectMapper) {
+	public JwtTokenProvider(
+			JwtProperties properties,
+			ObjectMapper objectMapper,
+			Environment environment) {
 		this.properties = properties;
 		this.objectMapper = objectMapper;
+		this.environment = environment;
+	}
+
+	@PostConstruct
+	void validateProductionSecret() {
+		if (environment == null) {
+			return;
+		}
+		boolean isProdProfile = Arrays.stream(environment.getActiveProfiles())
+				.anyMatch(p -> "postgres".equalsIgnoreCase(p) || "prod".equalsIgnoreCase(p));
+		if (isProdProfile && properties.isUsingDefaultSecret()) {
+			throw new IllegalStateException(
+					"운영 환경(postgres/prod)에서는 기본 JWT_SECRET을 사용할 수 없습니다. 32바이트 이상의 고유한 JWT_SECRET을 설정해 주세요.");
+		}
 	}
 
 	public String createAccessToken(Long userId, String email, String name) {
@@ -67,6 +90,11 @@ public class JwtTokenProvider {
 			return Optional.empty();
 		}
 		try {
+			JsonNode headerNode = objectMapper.readTree(URL_DECODER.decode(parts[0]));
+			if (!"HS256".equals(headerNode.path("alg").asString(""))) {
+				return Optional.empty();
+			}
+
 			String signingInput = parts[0] + "." + parts[1];
 			byte[] expectedSig = sign(signingInput);
 			byte[] providedSig = URL_DECODER.decode(parts[2]);
@@ -94,6 +122,16 @@ public class JwtTokenProvider {
 		byte[] bytes = new byte[48];
 		SECURE_RANDOM.nextBytes(bytes);
 		return URL_ENCODER.encodeToString(bytes);
+	}
+
+	public String hashRefreshToken(String rawToken) {
+		try {
+			MessageDigest digest = MessageDigest.getInstance("SHA-256");
+			byte[] hash = digest.digest(rawToken.trim().getBytes(StandardCharsets.UTF_8));
+			return HEX_FORMAT.formatHex(hash);
+		} catch (Exception ex) {
+			throw new IllegalStateException("리프레시 토큰 해싱에 실패했습니다.", ex);
+		}
 	}
 
 	public long refreshExpirationDays() {

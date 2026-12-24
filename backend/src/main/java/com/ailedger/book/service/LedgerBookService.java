@@ -19,6 +19,7 @@ import com.ailedger.common.exception.ResourceNotFoundException;
 import java.security.SecureRandom;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -59,13 +60,29 @@ public class LedgerBookService {
 		Map<Long, LedgerBook> bookMap = bookRepository.findAllById(bookIds).stream()
 				.collect(Collectors.toMap(LedgerBook::getId, b -> b));
 
+		// Batch-load all members & users for all books in 2 queries instead of 2N
+		List<LedgerBookMember> allBookMembers = memberRepository.findByBookIdInOrderByJoinedAtAsc(bookIds);
+		Map<Long, List<LedgerBookMember>> membersByBookId = allBookMembers.stream()
+				.collect(Collectors.groupingBy(LedgerBookMember::getBookId));
+		Set<Long> allUserIds = allBookMembers.stream()
+				.map(LedgerBookMember::getUserId)
+				.collect(Collectors.toSet());
+		Map<Long, User> userMap = userRepository.findAllById(allUserIds).stream()
+				.collect(Collectors.toMap(User::getId, u -> u));
+
 		return myMemberships.stream()
 				.map(membership -> {
 					LedgerBook book = bookMap.get(membership.getBookId());
 					if (book == null) {
 						return null;
 					}
-					return toResponse(book, membership.getRole(), book.getId().equals(user.getActiveBookId()));
+					List<LedgerBookMember> members = membersByBookId.getOrDefault(book.getId(), List.of());
+					return buildBookResponse(
+							book,
+							membership.getRole(),
+							book.getId().equals(user.getActiveBookId()),
+							members,
+							userMap);
 				})
 				.filter(r -> r != null)
 				.toList();
@@ -92,7 +109,7 @@ public class LedgerBookService {
 	public LedgerBookResponse createBook(CreateBookRequest request) {
 		User user = currentUserContext.requireUserEntity();
 		LedgerBook book = createBookForUser(user, request.name(), true);
-		return toResponse(book, BookRole.OWNER, true);
+		return toSingleResponse(book, BookRole.OWNER, true);
 	}
 
 	@Transactional
@@ -115,7 +132,7 @@ public class LedgerBookService {
 		BookRole role = memberRepository.findByBookIdAndUserId(book.getId(), user.getId())
 				.map(LedgerBookMember::getRole)
 				.orElse(BookRole.MEMBER);
-		return toResponse(book, role, true);
+		return toSingleResponse(book, role, true);
 	}
 
 	@Transactional
@@ -133,10 +150,13 @@ public class LedgerBookService {
 		User user = currentUserContext.requireUserEntity();
 		LedgerBookMember membership = memberRepository.findByBookIdAndUserId(bookId, user.getId())
 				.orElseThrow(() -> new ForbiddenException("해당 가계부에 접근 권한이 없습니다."));
+		if (membership.getRole() != BookRole.OWNER) {
+			throw new ForbiddenException("가계부 방장(OWNER)만 이름을 변경할 수 있습니다.");
+		}
 		LedgerBook book = bookRepository.findById(bookId)
 				.orElseThrow(() -> new ResourceNotFoundException("가계부를 찾을 수 없습니다."));
 		book.rename(request.name());
-		return toResponse(book, membership.getRole(), book.getId().equals(user.getActiveBookId()));
+		return toSingleResponse(book, membership.getRole(), book.getId().equals(user.getActiveBookId()));
 	}
 
 	@Transactional
@@ -144,18 +164,29 @@ public class LedgerBookService {
 		User user = currentUserContext.requireUserEntity();
 		LedgerBookMember membership = memberRepository.findByBookIdAndUserId(bookId, user.getId())
 				.orElseThrow(() -> new ForbiddenException("해당 가계부에 접근 권한이 없습니다."));
+		if (membership.getRole() != BookRole.OWNER) {
+			throw new ForbiddenException("가계부 방장(OWNER)만 초대 코드를 재발급할 수 있습니다.");
+		}
 		LedgerBook book = bookRepository.findById(bookId)
 				.orElseThrow(() -> new ResourceNotFoundException("가계부를 찾을 수 없습니다."));
 		book.updateInviteCode(generateUniqueInviteCode());
-		return toResponse(book, membership.getRole(), book.getId().equals(user.getActiveBookId()));
+		return toSingleResponse(book, membership.getRole(), book.getId().equals(user.getActiveBookId()));
 	}
 
-	private LedgerBookResponse toResponse(LedgerBook book, BookRole myRole, boolean active) {
+	private LedgerBookResponse toSingleResponse(LedgerBook book, BookRole myRole, boolean active) {
 		List<LedgerBookMember> members = memberRepository.findByBookIdOrderByJoinedAtAsc(book.getId());
 		List<Long> userIds = members.stream().map(LedgerBookMember::getUserId).toList();
 		Map<Long, User> userMap = userRepository.findAllById(userIds).stream()
 				.collect(Collectors.toMap(User::getId, u -> u));
+		return buildBookResponse(book, myRole, active, members, userMap);
+	}
 
+	private LedgerBookResponse buildBookResponse(
+			LedgerBook book,
+			BookRole myRole,
+			boolean active,
+			List<LedgerBookMember> members,
+			Map<Long, User> userMap) {
 		List<LedgerBookResponse.BookMemberResponse> memberDtos = members.stream()
 				.map(m -> {
 					User u = userMap.get(m.getUserId());

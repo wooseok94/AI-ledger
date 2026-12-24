@@ -1,6 +1,7 @@
 package com.ailedger.ledger.ai;
 
 import com.ailedger.common.exception.GeminiParseException;
+import com.ailedger.common.exception.RateLimitExceededException;
 import com.ailedger.config.GeminiProperties;
 import com.ailedger.ledger.domain.TransactionType;
 import com.ailedger.ledger.dto.ParsedLedgerEntry;
@@ -10,16 +11,21 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @Component
 public class GeminiLedgerParser implements LedgerParser {
+
+	private static final Logger log = LoggerFactory.getLogger(GeminiLedgerParser.class);
 
 	private static final String DEFAULT_PAYMENT_METHOD = "카드";
 	private static final String DEFAULT_CATEGORY = "기타";
@@ -47,7 +53,10 @@ public class GeminiLedgerParser implements LedgerParser {
 	@Override
 	public List<ParsedLedgerEntry> parse(String message, LocalDate referenceDate, ParseContext context) {
 		if (!properties.isConfigured()) {
-			throw new GeminiParseException("Gemini API 키가 설정되지 않았습니다. application-local.yml 또는 GEMINI_API_KEY를 확인해 주세요.");
+			throw new GeminiParseException("AI 분석 기능이 아직 설정되지 않았습니다. 관리자에게 문의해 주세요.");
+		}
+		if (!usageTracker.tryConsumeRequest()) {
+			throw new RateLimitExceededException("오늘 AI 분석 일일 한도에 도달했습니다. 내일 다시 이용해 주세요.");
 		}
 
 		ParseContext safeContext = context != null ? context : ParseContext.empty();
@@ -57,16 +66,21 @@ public class GeminiLedgerParser implements LedgerParser {
 		String rawResponse;
 		try {
 			rawResponse = geminiRestClient.post()
-					.uri(uriBuilder -> uriBuilder
-							.path("/models/{model}:generateContent")
-							.queryParam("key", properties.apiKey())
-							.build(properties.model()))
+					.uri("/models/{model}:generateContent", properties.model())
+					.header("x-goog-api-key", properties.apiKey())
 					.contentType(MediaType.APPLICATION_JSON)
 					.body(requestBody)
 					.retrieve()
 					.body(String.class);
+		} catch (RestClientResponseException ex) {
+			log.warn("Gemini API returned HTTP {} for model {}", ex.getStatusCode().value(), properties.model());
+			if (ex.getStatusCode().value() == 429) {
+				throw new RateLimitExceededException("AI 요청이 잠시 많습니다. 잠시 후 다시 시도해 주세요.");
+			}
+			throw new GeminiParseException("AI 분석 중 일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.");
 		} catch (RestClientException ex) {
-			throw new GeminiParseException("Gemini API 호출 중 오류가 발생했습니다: " + ex.getMessage(), ex);
+			log.warn("Gemini API call failed ({}): {}", ex.getClass().getSimpleName(), properties.model());
+			throw new GeminiParseException("AI 서버 연결 중 일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.");
 		}
 
 		return extractEntries(rawResponse, referenceDate, defaultPayment);
@@ -145,24 +159,24 @@ public class GeminiLedgerParser implements LedgerParser {
 	private List<ParsedLedgerEntry> extractEntries(
 			String rawResponse, LocalDate fallbackDate, String defaultPayment) {
 		if (rawResponse == null || rawResponse.isBlank()) {
-			throw new GeminiParseException("Gemini API 응답이 비어 있습니다.");
+			throw new GeminiParseException("AI 분석 응답이 비어 있습니다. 다시 시도해 주세요.");
 		}
 
 		try {
 			JsonNode root = objectMapper.readTree(rawResponse);
 			long totalTokens = root.path("usageMetadata").path("totalTokenCount").asLong(0L);
-			usageTracker.recordUsage(totalTokens);
+			usageTracker.recordTokens(totalTokens);
 
 			JsonNode textNode = root.path("candidates").path(0).path("content").path("parts").path(0).path("text");
 			if (textNode.isMissingNode() || textNode.asString().isBlank()) {
-				throw new GeminiParseException("Gemini 응답에서 파싱 결과를 찾지 못했습니다.");
+				throw new GeminiParseException("AI 응답에서 거래 내역을 추출하지 못했습니다.");
 			}
 
 			String cleanedJson = stripCodeFences(textNode.asString());
 			JsonNode payload = objectMapper.readTree(cleanedJson);
 			JsonNode entriesNode = payload.path("entries");
 			if (!entriesNode.isArray()) {
-				throw new GeminiParseException("Gemini 응답 JSON에 entries 배열이 없습니다.");
+				throw new GeminiParseException("AI 응답 형식이 올바르지 않습니다.");
 			}
 
 			List<ParsedLedgerEntry> results = new ArrayList<>();
@@ -191,7 +205,8 @@ public class GeminiLedgerParser implements LedgerParser {
 
 			return results;
 		} catch (JacksonException ex) {
-			throw new GeminiParseException("Gemini 응답 JSON 파싱에 실패했습니다.", ex);
+			log.warn("Failed to parse Gemini JSON payload: {}", ex.getOriginalMessage());
+			throw new GeminiParseException("AI 응답 분석에 실패했습니다. 문장을 조금 다르게 입력해 주세요.");
 		}
 	}
 

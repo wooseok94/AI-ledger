@@ -1,4 +1,4 @@
-# AI-ledger 아키텍처 & 기능 명세 (`v0.18.0`)
+# AI-ledger 아키텍처 & 기능 명세 (`v0.19.0`)
 
 ## 1. 시스템 개요
 
@@ -113,7 +113,8 @@
 
 | Method | Path | 설명 |
 | :--- | :--- | :--- |
-| `GET` | `/api/health` | 서버 상태, 연결 DB 엔진(`H2`/`PostgreSQL`), 데모 계정 활성화 여부, Gemini 모델명·사용량 조회 *(공개)* |
+| `GET` | `/api/health` | 서버·DB 연결 상태(`200 UP` / `503 DOWN`) 및 데모 계정 여부 *(공개 · 최소 정보)* |
+| `GET` | `/api/system/status` | DB 엔진(`H2`/`PostgreSQL`), Gemini 모델명, 일일 사용량·남은 가능량·누적 토큰 *(인증 필수)* |
 | `POST` | `/api/auth/signup`, `/login`, `/refresh`, `/logout` | 회원가입(관리자 승인 대기 처리·중복 상태 안내), 로그인, 회전식 Refresh Token 재발급, 로그아웃 |
 | `GET` | `/api/auth/me` | 현재 로그인 사용자 정보(역할·상태 포함) 및 소속 가계부 목록 조회 |
 | `GET` / `POST` / `DELETE` | `/api/admin/users`, `/{id}/approve`, `/{id}/reject`, `/{id}` | *(관리자 전용)* 회원 목록 조회, 가입 승인(초대 코드 자동 합류), 거절/차단, 계정 삭제 |

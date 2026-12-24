@@ -7,13 +7,16 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 
 @Entity
-@Table(name = "assets")
+@Table(
+		name = "assets",
+		indexes = @Index(name = "idx_assets_book_id", columnList = "book_id"))
 public class Asset {
 
 	@Id
@@ -88,7 +91,7 @@ public class Asset {
 	}
 
 	public void applyDelta(long delta) {
-		this.balance = Math.max(0L, this.balance + delta);
+		this.balance = this.balance + delta;
 	}
 
 	public String linkedPaymentMethod() {

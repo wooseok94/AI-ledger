@@ -21,6 +21,7 @@ import type {
   ParsedLedgerEntry,
   ParseLedgerResponse,
   PayCreditCardBillPayload,
+  PublicHealthStatus,
   SignupPayload,
   StatsPeriod,
   UpdateAssetPayload,
@@ -76,6 +77,8 @@ async function tryRefreshAccessToken(): Promise<string | null> {
   inflightRefresh = (async () => {
     const tokens = loadAuthTokens();
     if (!tokens?.refreshToken) {
+      clearAuthTokens();
+      onAuthExpiredHandler?.();
       return null;
     }
 
@@ -120,9 +123,11 @@ async function request<T>(
   const tokens = skipAuth ? null : loadAuthTokens();
 
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
     ...((init?.headers as Record<string, string> | undefined) ?? {}),
   };
+  if (init?.body !== undefined && !headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json';
+  }
   if (tokens?.accessToken) {
     headers.Authorization = `Bearer ${tokens.accessToken}`;
   }
@@ -132,11 +137,16 @@ async function request<T>(
     headers,
   });
 
-  // Auto-refresh on 401 once
-  if (response.status === 401 && !skipAuth && !options?.retried) {
-    const refreshedAccess = await tryRefreshAccessToken();
-    if (refreshedAccess) {
-      return request<T>(path, init, { skipAuth: false, retried: true });
+  // Auto-refresh on 401 once; force sign-out if refresh fails or retry still returns 401
+  if (response.status === 401 && !skipAuth) {
+    if (!options?.retried) {
+      const refreshedAccess = await tryRefreshAccessToken();
+      if (refreshedAccess) {
+        return request<T>(path, init, { skipAuth: false, retried: true });
+      }
+    } else {
+      clearAuthTokens();
+      onAuthExpiredHandler?.();
     }
   }
 
@@ -164,8 +174,12 @@ async function request<T>(
 }
 
 export const ledgerApi = {
-  getHealth(): Promise<HealthStatus> {
-    return request<HealthStatus>('/api/health', undefined, { skipAuth: true });
+  getHealth(): Promise<PublicHealthStatus> {
+    return request<PublicHealthStatus>('/api/health', undefined, { skipAuth: true });
+  },
+
+  getSystemStatus(): Promise<HealthStatus> {
+    return request<HealthStatus>('/api/system/status');
   },
 
   // Auth

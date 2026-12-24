@@ -4228,3 +4228,28 @@ html.dark .status-badge.pending {
   padding-top: 0.5rem;
   border-top: 1px solid var(--border);
 }
+
+/* v0.19.0 Dismissible error banner */
+.banner-msg {
+  flex: 1;
+  min-width: 0;
+}
+
+.banner-close-btn {
+  border: none;
+  background: transparent;
+  color: inherit;
+  opacity: 0.72;
+  cursor: pointer;
+  padding: 0.2rem;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.banner-close-btn:hover {
+  opacity: 1;
+  background: rgba(0, 0, 0, 0.08);
+}

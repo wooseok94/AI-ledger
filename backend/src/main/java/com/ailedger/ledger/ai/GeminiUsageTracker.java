@@ -22,6 +22,34 @@ public class GeminiUsageTracker {
 		this.properties = properties;
 	}
 
+	/**
+	 * Atomically checks daily quota and consumes one request slot.
+	 * Returns false if the configured daily limit has been reached.
+	 */
+	public boolean tryConsumeRequest() {
+		resetIfNewDay();
+		int limit = properties.dailyLimit();
+		if (limit <= 0) {
+			return false;
+		}
+		while (true) {
+			int current = dailyRequests.get();
+			if (current >= limit) {
+				return false;
+			}
+			if (dailyRequests.compareAndSet(current, current + 1)) {
+				return true;
+			}
+		}
+	}
+
+	public void recordTokens(long totalTokens) {
+		resetIfNewDay();
+		if (totalTokens > 0) {
+			dailyTokens.addAndGet(totalTokens);
+		}
+	}
+
 	public void recordUsage(long totalTokens) {
 		resetIfNewDay();
 		dailyRequests.incrementAndGet();

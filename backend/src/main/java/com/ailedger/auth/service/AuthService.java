@@ -23,12 +23,17 @@ import com.ailedger.common.exception.UnauthorizedException;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class AuthService {
+
+	private static final Logger log = LoggerFactory.getLogger(AuthService.class);
 
 	private final UserRepository userRepository;
 	private final RefreshTokenRepository refreshTokenRepository;
@@ -141,7 +146,8 @@ public class AuthService {
 
 	@Transactional
 	public AuthResponse refresh(RefreshTokenRequest request) {
-		RefreshToken stored = refreshTokenRepository.findByToken(request.refreshToken().trim())
+		String tokenHash = jwtTokenProvider.hashRefreshToken(request.refreshToken());
+		RefreshToken stored = refreshTokenRepository.findByTokenForUpdate(tokenHash)
 				.orElseThrow(() -> new UnauthorizedException("유효하지 않은 리프레시 토큰입니다. 다시 로그인해 주세요."));
 
 		if (stored.isExpired()) {
@@ -157,7 +163,7 @@ public class AuthService {
 			throw new ForbiddenException("승인되지 않았거나 이용이 제한된 계정입니다.");
 		}
 
-		// Rotate refresh token on each refresh
+		// Rotate refresh token atomically under pessimistic lock
 		refreshTokenRepository.delete(stored);
 		return issueTokensAndResponse(user, null);
 	}
@@ -165,7 +171,17 @@ public class AuthService {
 	@Transactional
 	public void logout(RefreshTokenRequest request) {
 		if (request != null && request.refreshToken() != null && !request.refreshToken().isBlank()) {
-			refreshTokenRepository.deleteByToken(request.refreshToken().trim());
+			String tokenHash = jwtTokenProvider.hashRefreshToken(request.refreshToken());
+			refreshTokenRepository.deleteByToken(tokenHash);
+		}
+	}
+
+	@Scheduled(cron = "0 30 3 * * *", zone = "Asia/Seoul")
+	@Transactional
+	public void purgeExpiredRefreshTokens() {
+		long purged = refreshTokenRepository.deleteByExpiresAtBefore(OffsetDateTime.now());
+		if (purged > 0) {
+			log.info("Purged {} expired refresh tokens.", purged);
 		}
 	}
 
@@ -180,8 +196,9 @@ public class AuthService {
 		String accessToken = jwtTokenProvider.createAccessToken(
 				user.getId(), user.getEmail(), user.getName());
 		String refreshTokenValue = jwtTokenProvider.generateRefreshTokenValue();
+		String refreshTokenHash = jwtTokenProvider.hashRefreshToken(refreshTokenValue);
 		OffsetDateTime expiresAt = OffsetDateTime.now().plusDays(jwtTokenProvider.refreshExpirationDays());
-		refreshTokenRepository.save(new RefreshToken(refreshTokenValue, user.getId(), expiresAt));
+		refreshTokenRepository.save(new RefreshToken(refreshTokenHash, user.getId(), expiresAt));
 
 		List<LedgerBookResponse> books = bookService.getBooksForUser(user);
 		return new AuthResponse(

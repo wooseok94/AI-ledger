@@ -50,18 +50,23 @@ public class CurrentUserContext {
 		return user;
 	}
 
-	public Long requireActiveBookId() {
+	public UserBookContext requireUserWithActiveBook() {
 		User user = requireUserEntity();
 		Long activeBookId = user.getActiveBookId();
 		if (activeBookId != null && memberRepository.existsByBookIdAndUserId(activeBookId, user.getId())) {
-			return activeBookId;
+			return new UserBookContext(user, activeBookId);
 		}
 		List<LedgerBookMember> memberships = memberRepository.findByUserIdOrderByJoinedAtAsc(user.getId());
 		if (memberships.isEmpty()) {
 			throw new ForbiddenException("참여 중인 가계부가 없습니다.");
 		}
-		Long fallbackBookId = memberships.get(0).getBookId();
-		user.setActiveBookId(fallbackBookId);
-		return fallbackBookId;
+		return new UserBookContext(user, memberships.get(0).getBookId());
+	}
+
+	public Long requireActiveBookId() {
+		return requireUserWithActiveBook().bookId();
+	}
+
+	public record UserBookContext(User user, Long bookId) {
 	}
 }

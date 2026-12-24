@@ -113,15 +113,18 @@ export function BudgetView({
     [categoryBudgetMap, budgetMode, activePeriodKey]
   );
 
-  // Fetch actual expenses (total + per-category) for the selected week or month
+  // Fetch actual expenses (total + per-category) for the active week or month
   useEffect(() => {
     let cancelled = false;
     setLoadingExpense(true);
 
     const query =
       budgetMode === 'WEEKLY'
-        ? { period: 'WEEKLY' as const, date: selectedDate }
-        : { period: 'MONTHLY' as const, year: viewYear, month: viewMonth };
+        ? { period: 'WEEKLY' as const, date: activePeriodKey }
+        : (() => {
+            const [y, m] = activePeriodKey.split('-').map(Number);
+            return { period: 'MONTHLY' as const, year: y, month: m };
+          })();
 
     ledgerApi
       .getSummary(query)
@@ -146,7 +149,7 @@ export function BudgetView({
     return () => {
       cancelled = true;
     };
-  }, [budgetMode, selectedDate, viewYear, viewMonth]);
+  }, [budgetMode, activePeriodKey]);
 
   const goalTitle = budgetMode === 'WEEKLY' ? '주 목표 예산' : '월 목표 예산';
   const presets = PRESETS_BY_MODE[budgetMode];

@@ -2896,7 +2896,7 @@ export function SettingsView({
         <div className="setting-row">
           <div className="setting-row-info">
             <strong>AI-ledger</strong>
-            <span>v0.18.0 · LLM 대화형 가계부</span>
+            <span>v0.19.0 · LLM 대화형 가계부</span>
           </div>
           <a
             href="https://github.com/wooseok94/AI-ledger"

@@ -39,6 +39,20 @@ AI-ledger/
 
 ## 버전 히스토리 (Changelog)
 
+### `v0.19.0` *(2026-12-24)*
+- **보안 하드닝 (Phase 1)**:
+  - **Gemini API 키 헤더 전환(`x-goog-api-key`) & 에러 마스킹**: URL 쿼리 키 노출 경로 원천 차단, `RestClient` 명시적 타임아웃(connect 5s / read 25s) 및 `GEMINI_DAILY_LIMIT` 일일 한도 강제(`429`)
+  - **JWT/세션 강화**: `RefreshToken` SHA-256 해시 저장 + 비관적 락 회전 + 매일 만료 토큰 자동 정리, 운영(`postgres`) 프로파일에서 기본/짧은 `JWT_SECRET` 기동 차단(Fail-Fast), `/api/auth/logout` 만료 토큰 해제 허용, `SecurityConfig` 기본 `.denyAll()` 및 H2 콘솔 조건부 개방
+  - **권한 경계 보강**: 공유 가계부 이름 변경·초대 코드 재발급에 `BookRole.OWNER` 필수 검증, `/api/ledger/parse`에서 차단 사용자 즉시 차단 + DB 트랜잭션 분리(`NOT_SUPPORTED`), `.gitignore`에 `*.pem`·`*.key` 추가
+  - **공개 헬스체크 분리**: `GET /api/health`는 실제 DB 연결(`isValid`) 검사 + 최소 필드만 반환(`503 DOWN` 지원), 상세 DB·AI 사용량은 인증 전용 `GET /api/system/status`로 분리
+- **백엔드 데이터 정합성 & 성능 (Phase 2)**:
+  - **동시성 안전화**: 매월 1일 예산 자동 이월을 `REQUIRES_NEW` + 유니크 충돌 흡수 구조로 개편, `Asset` 잔액 변동에 `PESSIMISTIC_WRITE` 락 적용 및 초과 지출 삭제 시 잔액 왜곡(0원 클램핑) 제거
+  - **쿼리 최적화 & 인덱스**: 핵심 테이블(`ledger_entries`, `assets`, `cards`, `refresh_tokens`, `ledger_book_members`, `asset_balance_histories`) 인덱스 추가, `LedgerBookService` 배치 조회로 N+1 제거, `CardService` 청구 집계를 `cardId` FK 스코프 + DB `SUM`으로 전환(카드명 변경 시에도 과거 결제수단 스냅샷과 청구 집계 모두 보존)
+  - **스키마·예외 완비**: `payment_method` 길이 `100` 확장 및 DTO `@Size` 검증 보강, `GlobalExceptionHandler`에 `400`(`TypeMismatch`/`DateTime`)·`409`(`DataIntegrity`)·`429`·`500` 핸들러 완비, 회원 삭제 시 0명 고아 가계부 자동 정리
+- **프론트엔드 상태 격리 & 버그 패치**:
+  - `localStorage`(`settings`·`composerDraft`·`inputHistory`)를 `userId:bookId` 단위로 격리하고 로그아웃 시 즉시 초기화
+  - 중복 API 호출(가계부 생성/참여·회원 승인) 제거, 기간·타임라인 조회 비동기 레이스 가드, 신용카드 청구 금액 변경 시 납부 입력란 자동 동기화, 닫기 가능한 에러 배너 및 `showToast` 타이머 정리
+
 ### `v0.18.0` *(2026-12-24)*
 - **AWS EC2 운영 배포 패키지 & Caddy 자동 HTTPS (`docker-compose.prod.yml`, `deploy/`)**:
   - `docker-compose.prod.yml`: `Caddy 2` 리버스 프록시를 전면에 배치해 `80`/`443` 포트만 개방하고 `PostgreSQL(5432)`·`Backend(8080)`·`Frontend` 내부 포트는 외부 완전 차단 + `t3.micro`(1GB RAM) 최적화(`JAVA_TOOL_OPTIONS=-Xms128m -Xmx384m`)
@@ -202,7 +216,8 @@ AI-ledger/
 
 | Method | Path | 설명 |
 | :--- | :--- | :--- |
-| `GET` | `/api/health` | 서버 상태, DB 엔진, 데모 계정 여부 및 Gemini 설정 확인 *(공개)* |
+| `GET` | `/api/health` | 서버·DB 연결 헬스체크(`200 UP` / `503 DOWN`) 및 로컬 데모 여부 *(공개 · 최소 정보)* |
+| `GET` | `/api/system/status` | DB 엔진, Gemini 모델명, 오늘 사용량·남은 가능량·누적 토큰 상세 조회 *(인증 필수)* |
 | `POST` | `/api/auth/signup`, `/login`, `/refresh`, `/logout` | 회원가입(초대 코드 선택), 로그인, 토큰 회전 재발급, 로그아웃 |
 | `GET` | `/api/auth/me` | 현재 로그인 사용자 프로필(역할·상태 포함) 및 소속 공유 가계부 목록 조회 |
 | `GET` / `POST` / `DELETE` | `/api/admin/users`, `/{id}/approve`, `/{id}/reject`, `/{id}` | *(관리자 전용)* 전체 회원 목록 조회, 가입 승인, 거절/차단(세션 즉시 폐기), 계정 삭제 |

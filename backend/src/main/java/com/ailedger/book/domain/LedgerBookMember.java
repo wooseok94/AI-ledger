@@ -7,6 +7,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
@@ -15,7 +16,8 @@ import java.time.OffsetDateTime;
 @Entity
 @Table(
 		name = "ledger_book_members",
-		uniqueConstraints = @UniqueConstraint(columnNames = { "book_id", "user_id" }))
+		uniqueConstraints = @UniqueConstraint(columnNames = { "book_id", "user_id" }),
+		indexes = @Index(name = "idx_ledger_book_members_user_joined", columnList = "user_id, joinedAt"))
 public class LedgerBookMember {
 
 	@Id

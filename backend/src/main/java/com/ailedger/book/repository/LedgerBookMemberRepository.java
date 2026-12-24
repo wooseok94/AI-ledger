@@ -1,6 +1,7 @@
 package com.ailedger.book.repository;
 
 import com.ailedger.book.domain.LedgerBookMember;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -10,6 +11,8 @@ public interface LedgerBookMemberRepository extends JpaRepository<LedgerBookMemb
 	List<LedgerBookMember> findByUserIdOrderByJoinedAtAsc(Long userId);
 
 	List<LedgerBookMember> findByBookIdOrderByJoinedAtAsc(Long bookId);
+
+	List<LedgerBookMember> findByBookIdInOrderByJoinedAtAsc(Collection<Long> bookIds);
 
 	Optional<LedgerBookMember> findByBookIdAndUserId(Long bookId, Long userId);
 

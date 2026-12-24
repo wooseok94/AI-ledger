@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, CheckCircle2, Users, Wallet } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Users, Wallet, X } from 'lucide-react';
 import { ledgerApi, setAuthExpiredHandler, type PeriodQuery } from './api/ledgerApi';
 import { AssetsView } from './components/AssetsView';
 import { AuthView, type SignupSubmitResult } from './components/AuthView';
@@ -68,12 +68,13 @@ export default function App() {
   const [adminUsers, setAdminUsers] = useState<AdminUserItem[]>([]);
   const [loadingAdminUsers, setLoadingAdminUsers] = useState(false);
   const [authChecking, setAuthChecking] = useState(true);
+  const [demoAccountAvailable, setDemoAccountAvailable] = useState(false);
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('stats');
   const [moreSection, setMoreSection] = useState<MoreSection>('menu');
   const [sheetOpen, setSheetOpen] = useState(false);
 
-  const [period, setPeriod] = useState<StatsPeriod>(() => loadSettings().defaultStatsPeriod);
+  const [period, setPeriod] = useState<StatsPeriod>(settings.defaultStatsPeriod);
   const [selectedDate, setSelectedDate] = useState(todayIso);
   const [selectedYear, setSelectedYear] = useState(todayYear);
   const [selectedMonth, setSelectedMonth] = useState(todayMonth);
@@ -81,8 +82,8 @@ export default function App() {
   const [entryTypeFilter, setEntryTypeFilter] = useState<EntryTypeFilter>('ALL');
   const [entryCategoryFilter, setEntryCategoryFilter] = useState<string | null>(null);
 
-  const [composerDraft, setComposerDraft] = useState<ComposerDraftState>(() => loadComposerDraft());
-  const [inputHistory, setInputHistory] = useState<InputHistoryItem[]>(() => loadInputHistory());
+  const [composerDraft, setComposerDraft] = useState<ComposerDraftState>(EMPTY_DRAFT);
+  const [inputHistory, setInputHistory] = useState<InputHistoryItem[]>([]);
 
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [checkingHealth, setCheckingHealth] = useState(false);
@@ -95,6 +96,10 @@ export default function App() {
   const [summary, setSummary] = useState<LedgerSummary | null>(null);
   const [loadingStats, setLoadingStats] = useState(true);
   const entryListAnchorRef = useRef<HTMLDivElement | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const periodReqIdRef = useRef(0);
+  const overviewReqIdRef = useRef(0);
+  const hydratedScopeRef = useRef<string | null>(null);
 
   const [parsing, setParsing] = useState(false);
   const [savingDrafts, setSavingDrafts] = useState(false);
@@ -140,30 +145,75 @@ export default function App() {
     [assetOverview]
   );
 
+  const authUserId = authUser?.id ?? null;
+  const authUserRole = authUser?.role ?? null;
+  const activeBookId = authUser?.activeBookId ?? null;
+  const currentScopeKey = authUserId !== null ? `${authUserId}:${activeBookId ?? 0}` : null;
+
+  useEffect(() => {
+    if (authUserId === null) {
+      hydratedScopeRef.current = null;
+      return;
+    }
+    const scopedSettings = loadSettings(authUserId, activeBookId);
+    setSettings(scopedSettings);
+    setPeriod(scopedSettings.defaultStatsPeriod);
+    setComposerDraft(loadComposerDraft(authUserId, activeBookId));
+    setInputHistory(loadInputHistory(authUserId, activeBookId));
+    hydratedScopeRef.current = `${authUserId}:${activeBookId ?? 0}`;
+  }, [authUserId, activeBookId]);
+
   useEffect(() => {
     document.documentElement.classList.toggle('dark', settings.darkMode);
-    saveSettings(settings);
-  }, [settings]);
+    if (currentScopeKey && hydratedScopeRef.current === currentScopeKey) {
+      saveSettings(settings, authUserId, activeBookId);
+    }
+  }, [settings, authUserId, activeBookId, currentScopeKey]);
 
   useEffect(() => {
-    saveComposerDraft(composerDraft);
-  }, [composerDraft]);
+    if (currentScopeKey && hydratedScopeRef.current === currentScopeKey) {
+      saveComposerDraft(composerDraft, authUserId, activeBookId);
+    }
+  }, [composerDraft, authUserId, activeBookId, currentScopeKey]);
 
   useEffect(() => {
-    saveInputHistory(inputHistory);
-  }, [inputHistory]);
+    if (currentScopeKey && hydratedScopeRef.current === currentScopeKey) {
+      saveInputHistory(inputHistory, authUserId, activeBookId);
+    }
+  }, [inputHistory, authUserId, activeBookId, currentScopeKey]);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
 
   const showToast = useCallback((msg: string) => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
     setToastMessage(msg);
-    window.setTimeout(() => {
-      setToastMessage((prev) => (prev === msg ? null : prev));
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMessage(null);
+      toastTimerRef.current = null;
     }, 2800);
+  }, []);
+
+  const refreshPublicHealth = useCallback(async () => {
+    try {
+      const pub = await ledgerApi.getHealth();
+      setDemoAccountAvailable(pub.demoAccountAvailable === true);
+    } catch {
+      setDemoAccountAvailable(false);
+    }
   }, []);
 
   const refreshHealth = useCallback(async () => {
     setCheckingHealth(true);
     try {
-      const status = await ledgerApi.getHealth();
+      const status = await ledgerApi.getSystemStatus();
       setHealth(status);
     } catch {
       setHealth(null);
@@ -173,6 +223,7 @@ export default function App() {
   }, []);
 
   const loadAssetsCardsBudgets = useCallback(async () => {
+    const reqId = ++overviewReqIdRef.current;
     try {
       const [overview, fetchedCards, fetchedBills, fetchedBudgets, fetchedCatBudgets] =
         await Promise.all([
@@ -182,6 +233,7 @@ export default function App() {
           ledgerApi.getBudgets(),
           ledgerApi.getCategoryBudgets(),
         ]);
+      if (reqId !== overviewReqIdRef.current) return;
       setAssetOverview(overview);
       setCards(fetchedCards);
       setCreditCardBills(fetchedBills);
@@ -206,6 +258,7 @@ export default function App() {
   }, [period, selectedDate, selectedYear, selectedMonth]);
 
   const loadPeriodData = useCallback(async () => {
+    const reqId = ++periodReqIdRef.current;
     setLoadingStats(true);
     setErrorMessage(null);
     const query = buildCurrentQuery();
@@ -214,23 +267,31 @@ export default function App() {
         ledgerApi.getEntries(query),
         ledgerApi.getSummary(query),
       ]);
+      if (reqId !== periodReqIdRef.current) return;
       setEntries(fetchedEntries);
       setSummary(fetchedSummary);
     } catch (err) {
+      if (reqId !== periodReqIdRef.current) return;
       setErrorMessage(
         err instanceof Error
           ? err.message
           : '백엔드 서버에 연결할 수 없습니다. Spring Boot 서버(8080)가 실행 중인지 확인해 주세요.'
       );
     } finally {
-      setLoadingStats(false);
+      if (reqId === periodReqIdRef.current) {
+        setLoadingStats(false);
+      }
     }
   }, [buildCurrentQuery]);
 
   const resetSignedOutState = useCallback(() => {
+    periodReqIdRef.current += 1;
+    overviewReqIdRef.current += 1;
+    hydratedScopeRef.current = null;
     setAuthUser(null);
     setBooks([]);
     setAdminUsers([]);
+    setHealth(null);
     setAssetOverview(null);
     setCards([]);
     setCreditCardBills([]);
@@ -238,6 +299,8 @@ export default function App() {
     setCategoryBudgetMap({});
     setEntries([]);
     setSummary(null);
+    setComposerDraft(EMPTY_DRAFT);
+    setInputHistory([]);
     setSheetOpen(false);
     setActiveTab('stats');
     setMoreSection('menu');
@@ -252,7 +315,7 @@ export default function App() {
   }, [resetSignedOutState]);
 
   useEffect(() => {
-    void refreshHealth();
+    void refreshPublicHealth();
     const tokens = loadAuthTokens();
     if (!tokens?.accessToken) {
       setAuthChecking(false);
@@ -271,7 +334,7 @@ export default function App() {
       .finally(() => {
         setAuthChecking(false);
       });
-  }, [refreshHealth, resetSignedOutState]);
+  }, [refreshPublicHealth, resetSignedOutState]);
 
   const refreshAdminUsers = useCallback(async () => {
     setLoadingAdminUsers(true);
@@ -286,19 +349,24 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!authUser || authUser.role !== 'ADMIN') return;
+    if (authUserId === null) return;
+    void refreshHealth();
+  }, [authUserId, refreshHealth]);
+
+  useEffect(() => {
+    if (authUserId === null || authUserRole !== 'ADMIN') return;
     void refreshAdminUsers();
-  }, [authUser, refreshAdminUsers]);
+  }, [authUserId, authUserRole, refreshAdminUsers]);
 
   useEffect(() => {
-    if (!authUser) return;
+    if (authUserId === null) return;
     void loadAssetsCardsBudgets();
-  }, [authUser, authUser?.activeBookId, loadAssetsCardsBudgets]);
+  }, [authUserId, activeBookId, loadAssetsCardsBudgets]);
 
   useEffect(() => {
-    if (!authUser) return;
+    if (authUserId === null) return;
     void loadPeriodData();
-  }, [authUser, authUser?.activeBookId, loadPeriodData]);
+  }, [authUserId, activeBookId, loadPeriodData]);
 
   async function handleLogin(payload: LoginPayload): Promise<string | null> {
     setErrorMessage(null);
@@ -398,7 +466,6 @@ export default function App() {
     try {
       const created = await ledgerApi.createBook(name);
       await syncBooksFromMe();
-      await Promise.all([loadAssetsCardsBudgets(), loadPeriodData()]);
       showToast(`"${created.name}" 가계부를 만들고 전환했습니다.`);
       return true;
     } catch (err) {
@@ -412,7 +479,6 @@ export default function App() {
     try {
       const joined = await ledgerApi.joinBook(inviteCode);
       await syncBooksFromMe();
-      await Promise.all([loadAssetsCardsBudgets(), loadPeriodData()]);
       showToast(`"${joined.name}" 공유 가계부에 참여했습니다.`);
       return true;
     } catch (err) {
@@ -881,7 +947,7 @@ export default function App() {
   if (!authUser) {
     return (
       <AuthView
-        demoAccountAvailable={health?.demoAccountAvailable === true}
+        demoAccountAvailable={demoAccountAvailable}
         onLogin={handleLogin}
         onSignup={handleSignup}
       />
@@ -940,7 +1006,15 @@ export default function App() {
         {errorMessage && (
           <div className="banner error" role="alert">
             <AlertCircle size={16} />
-            <span>{errorMessage}</span>
+            <span className="banner-msg">{errorMessage}</span>
+            <button
+              type="button"
+              className="banner-close-btn"
+              onClick={() => setErrorMessage(null)}
+              aria-label="오류 닫기"
+            >
+              <X size={14} />
+            </button>
           </div>
         )}
 

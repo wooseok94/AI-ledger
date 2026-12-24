@@ -3,6 +3,7 @@ package com.ailedger.auth.security;
 import com.ailedger.common.exception.ApiErrorResponse;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -22,12 +23,15 @@ public class SecurityConfig {
 
 	private final JwtAuthenticationFilter jwtAuthenticationFilter;
 	private final ObjectMapper objectMapper;
+	private final boolean h2ConsoleEnabled;
 
 	public SecurityConfig(
 			JwtAuthenticationFilter jwtAuthenticationFilter,
-			ObjectMapper objectMapper) {
+			ObjectMapper objectMapper,
+			@Value("${spring.h2.console.enabled:false}") boolean h2ConsoleEnabled) {
 		this.jwtAuthenticationFilter = jwtAuthenticationFilter;
 		this.objectMapper = objectMapper;
+		this.h2ConsoleEnabled = h2ConsoleEnabled;
 	}
 
 	@Bean
@@ -53,17 +57,21 @@ public class SecurityConfig {
 							List.of());
 					response.getWriter().write(objectMapper.writeValueAsString(body));
 				}))
-				.authorizeHttpRequests(auth -> auth
-						.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-						.requestMatchers(
-								"/api/health",
-								"/api/auth/signup",
-								"/api/auth/login",
-								"/api/auth/refresh",
-								"/h2-console/**")
-						.permitAll()
-						.requestMatchers("/api/**").authenticated()
-						.anyRequest().permitAll())
+				.authorizeHttpRequests(auth -> {
+					auth.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+							.requestMatchers(
+									"/api/health",
+									"/api/auth/signup",
+									"/api/auth/login",
+									"/api/auth/refresh",
+									"/api/auth/logout")
+							.permitAll();
+					if (h2ConsoleEnabled) {
+						auth.requestMatchers("/h2-console/**").permitAll();
+					}
+					auth.requestMatchers("/api/**").authenticated()
+							.anyRequest().denyAll();
+				})
 				.addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
 		return http.build();

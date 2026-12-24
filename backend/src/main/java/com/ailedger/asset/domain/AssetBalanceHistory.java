@@ -5,12 +5,15 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 
 @Entity
-@Table(name = "asset_balance_histories")
+@Table(
+		name = "asset_balance_histories",
+		indexes = @Index(name = "idx_asset_balance_histories_asset_created", columnList = "asset_id, createdAt"))
 public class AssetBalanceHistory {
 
 	@Id

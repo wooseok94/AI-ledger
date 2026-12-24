@@ -7,13 +7,19 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 
 @Entity
-@Table(name = "cards")
+@Table(
+		name = "cards",
+		indexes = {
+				@Index(name = "idx_cards_book_id", columnList = "book_id"),
+				@Index(name = "idx_cards_linked_asset_id", columnList = "linkedAssetId")
+		})
 public class Card {
 
 	@Id

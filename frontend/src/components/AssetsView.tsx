@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Calendar,
@@ -91,6 +91,8 @@ export function AssetsView({
 
   // Editable actual payment amounts per credit card bill (supports card discounts/cashback)
   const [billPayInputs, setBillPayInputs] = useState<Record<string, string>>({});
+  const lastBilledRef = useRef<Record<string, number>>({});
+  const timelineReqIdRef = useRef(0);
   const [payingBillKey, setPayingBillKey] = useState<string | null>(null);
   const [confirmPayTarget, setConfirmPayTarget] = useState<{
     bill: CreditCardBill;
@@ -102,8 +104,10 @@ export function AssetsView({
       const next = { ...prev };
       for (const bill of creditCardBills) {
         const key = `${bill.cardId}:${bill.billingMonth}`;
-        if (next[key] === undefined) {
+        const prevBilled = lastBilledRef.current[key];
+        if (next[key] === undefined || prevBilled !== bill.billedAmount) {
           next[key] = formatNumberInput(bill.billedAmount);
+          lastBilledRef.current[key] = bill.billedAmount;
         }
       }
       return next;
@@ -119,14 +123,19 @@ export function AssetsView({
   const assets = assetOverview?.assets ?? [];
 
   const loadTimeline = useCallback(async (id: number) => {
+    const reqId = ++timelineReqIdRef.current;
     setLoadingTimeline(true);
     try {
       const data = await ledgerApi.getAssetTimeline(id);
+      if (reqId !== timelineReqIdRef.current) return;
       setTimeline(data);
     } catch {
+      if (reqId !== timelineReqIdRef.current) return;
       setTimeline(null);
     } finally {
-      setLoadingTimeline(false);
+      if (reqId === timelineReqIdRef.current) {
+        setLoadingTimeline(false);
+      }
     }
   }, []);
 

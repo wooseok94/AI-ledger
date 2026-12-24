@@ -27,10 +27,12 @@ import java.time.ZoneId;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -58,7 +60,14 @@ public class LedgerService {
 		this.currentUserContext = currentUserContext;
 	}
 
+	/**
+	 * Runs outside any DB transaction so external Gemini HTTP calls never hold a HikariCP connection,
+	 * while still verifying the user is currently APPROVED in the database before invoking Gemini.
+	 */
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
 	public ParseLedgerResponse parseNaturalLanguage(ParseLedgerRequest request) {
+		currentUserContext.requireUserEntity();
+
 		LocalDate referenceDate = request.referenceDate() != null
 				? request.referenceDate()
 				: LocalDate.now(KOREA_ZONE);
@@ -73,37 +82,42 @@ public class LedgerService {
 
 	@Transactional
 	public List<LedgerEntryResponse> createEntries(CreateLedgerEntriesRequest request) {
-		User actor = currentUserContext.requireUserEntity();
-		Long bookId = currentUserContext.requireActiveBookId();
+		CurrentUserContext.UserBookContext ctx = currentUserContext.requireUserWithActiveBook();
+		User actor = ctx.user();
+		Long bookId = ctx.bookId();
 
 		String rawInput = request.rawInput() != null && !request.rawInput().isBlank()
 				? request.rawInput().trim()
 				: null;
 		List<Asset> allAssets = assetRepository.findByBookIdOrderByBalanceDescIdAsc(bookId);
 		List<Card> allCards = cardRepository.findByBookIdOrderByTypeAscIdAsc(bookId);
-		Map<Long, Asset> assetById = allAssets.stream()
-				.collect(Collectors.toMap(Asset::getId, a -> a));
+		Map<Long, Asset> lockedAssets = new HashMap<>();
 
-		List<LedgerEntry> entities = request.entries().stream()
-				.map(item -> {
-					String paymentMethod = item.paymentMethod().trim();
-					Long matchedAssetId = resolveAssetId(paymentMethod, allAssets, allCards);
-					applyAssetBalanceEffect(item.type(), paymentMethod, matchedAssetId, item.amount(), false, assetById);
-					return new LedgerEntry(
-							bookId,
-							actor.getId(),
-							actor.getName(),
-							item.transactionDate(),
-							item.type(),
-							item.category().trim(),
-							item.item().trim(),
-							item.amount(),
-							paymentMethod,
-							matchedAssetId,
-							item.memo() != null && !item.memo().isBlank() ? item.memo().trim() : null,
-							rawInput);
-				})
-				.toList();
+		List<LedgerEntry> entities = new ArrayList<>(request.entries().size());
+		for (ParsedLedgerEntry item : request.entries()) {
+			String paymentMethod = item.paymentMethod().trim();
+			Long matchedAssetId = resolveAssetId(paymentMethod, allAssets, allCards);
+			Long matchedCardId = resolveCardId(paymentMethod, allCards);
+
+			applyAssetBalanceEffectLocked(
+					bookId, item.type(), paymentMethod, matchedAssetId, item.amount(), false, lockedAssets);
+
+			LedgerEntry entity = new LedgerEntry(
+					bookId,
+					actor.getId(),
+					actor.getName(),
+					item.transactionDate(),
+					item.type(),
+					item.category().trim(),
+					item.item().trim(),
+					item.amount(),
+					paymentMethod,
+					matchedAssetId,
+					item.memo() != null && !item.memo().isBlank() ? item.memo().trim() : null,
+					rawInput);
+			entity.setCardId(matchedCardId);
+			entities.add(entity);
+		}
 
 		return ledgerEntryRepository.saveAll(entities).stream()
 				.map(LedgerEntryResponse::from)
@@ -127,25 +141,25 @@ public class LedgerService {
 		LedgerEntry entry = ledgerEntryRepository.findByIdAndBookId(id, bookId)
 				.orElseThrow(() -> new ResourceNotFoundException("거래 내역을 찾을 수 없습니다. id=" + id));
 
-		List<Asset> allAssets = assetRepository.findByBookIdOrderByBalanceDescIdAsc(bookId);
-		Map<Long, Asset> assetById = allAssets.stream()
-				.collect(Collectors.toMap(Asset::getId, a -> a));
-
-		applyAssetBalanceEffect(
+		Map<Long, Asset> lockedAssets = new HashMap<>();
+		applyAssetBalanceEffectLocked(
+				bookId,
 				entry.getType(),
 				entry.getPaymentMethod(),
 				entry.getAssetId(),
 				entry.getAmount(),
 				true,
-				assetById);
+				lockedAssets);
 
 		boolean paymentUpdated = request.paymentMethod() != null && !request.paymentMethod().isBlank();
-		Long matchedAssetId = paymentUpdated
-				? resolveAssetId(
-						request.paymentMethod().trim(),
-						allAssets,
-						cardRepository.findByBookIdOrderByTypeAscIdAsc(bookId))
-				: null;
+		Long matchedAssetId = null;
+		if (paymentUpdated) {
+			List<Asset> allAssets = assetRepository.findByBookIdOrderByBalanceDescIdAsc(bookId);
+			List<Card> allCards = cardRepository.findByBookIdOrderByTypeAscIdAsc(bookId);
+			String nextPayment = request.paymentMethod().trim();
+			matchedAssetId = resolveAssetId(nextPayment, allAssets, allCards);
+			entry.setCardId(resolveCardId(nextPayment, allCards));
+		}
 
 		entry.update(
 				request.transactionDate(),
@@ -158,13 +172,14 @@ public class LedgerService {
 				paymentUpdated,
 				request.memo());
 
-		applyAssetBalanceEffect(
+		applyAssetBalanceEffectLocked(
+				bookId,
 				entry.getType(),
 				entry.getPaymentMethod(),
 				entry.getAssetId(),
 				entry.getAmount(),
 				false,
-				assetById);
+				lockedAssets);
 
 		return LedgerEntryResponse.from(entry);
 	}
@@ -175,14 +190,15 @@ public class LedgerService {
 		LedgerEntry entry = ledgerEntryRepository.findByIdAndBookId(id, bookId)
 				.orElseThrow(() -> new ResourceNotFoundException("거래 내역을 찾을 수 없습니다. id=" + id));
 		if (entry.getAssetId() != null) {
-			assetRepository.findByIdAndBookId(entry.getAssetId(), bookId).ifPresent(asset ->
-					applyAssetBalanceEffect(
-							entry.getType(),
-							entry.getPaymentMethod(),
-							entry.getAssetId(),
-							entry.getAmount(),
-							true,
-							Map.of(asset.getId(), asset)));
+			Map<Long, Asset> lockedAssets = new HashMap<>();
+			applyAssetBalanceEffectLocked(
+					bookId,
+					entry.getType(),
+					entry.getPaymentMethod(),
+					entry.getAssetId(),
+					entry.getAmount(),
+					true,
+					lockedAssets);
 		}
 		ledgerEntryRepository.delete(entry);
 	}
@@ -264,8 +280,7 @@ public class LedgerService {
 		if (paymentMethod == null) {
 			return false;
 		}
-		String trimmed = paymentMethod.trim();
-		return trimmed.startsWith("신용카드");
+		return paymentMethod.trim().startsWith("신용카드");
 	}
 
 	private DateRange resolveRange(StatsPeriod period, LocalDate date, Integer year, Integer month) {
@@ -319,6 +334,19 @@ public class LedgerService {
 		};
 	}
 
+	private Long resolveCardId(String paymentMethod, List<Card> cards) {
+		if (paymentMethod == null || paymentMethod.isBlank()) {
+			return null;
+		}
+		String trimmed = paymentMethod.trim();
+		for (Card card : cards) {
+			if (card.linkedPaymentMethod().equals(trimmed)) {
+				return card.getId();
+			}
+		}
+		return null;
+	}
+
 	private Long resolveAssetId(String paymentMethod, List<Asset> assets, List<Card> cards) {
 		if (paymentMethod == null || paymentMethod.isBlank()) {
 			return null;
@@ -349,17 +377,19 @@ public class LedgerService {
 		return null;
 	}
 
-	private void applyAssetBalanceEffect(
+	private void applyAssetBalanceEffectLocked(
+			Long bookId,
 			TransactionType type,
 			String paymentMethod,
 			Long assetId,
 			long amount,
 			boolean reverse,
-			Map<Long, Asset> assetById) {
+			Map<Long, Asset> lockedAssets) {
 		if (assetId == null || amount <= 0 || isCreditCardPayment(paymentMethod)) {
 			return;
 		}
-		Asset asset = assetById.get(assetId);
+		Asset asset = lockedAssets.computeIfAbsent(assetId,
+				id -> assetRepository.findByIdAndBookIdForUpdate(id, bookId).orElse(null));
 		if (asset == null) {
 			return;
 		}

@@ -6,15 +6,15 @@ import {
   type ComposerDraftState,
   type ExpenseSplitStyle,
   type InputHistoryItem,
-  type PeriodBudgets,
   type StatsPeriod,
 } from '../types/ledger';
 
-const SETTINGS_KEY = 'ai-ledger:settings:v3';
-const LEGACY_SETTINGS_KEY = 'ai-ledger:settings:v2';
-const DRAFT_KEY = 'ai-ledger:composer-draft:v1';
-const HISTORY_KEY = 'ai-ledger:input-history:v1';
+const SETTINGS_PREFIX = 'ai-ledger:settings:v4';
+const LEGACY_SETTINGS_KEY = 'ai-ledger:settings:v3';
+const DRAFT_PREFIX = 'ai-ledger:composer-draft:v2';
+const HISTORY_PREFIX = 'ai-ledger:input-history:v2';
 const AUTH_TOKENS_KEY = 'ai-ledger:auth:v1';
+const THEME_KEY = 'ai-ledger:dark-mode:v1';
 
 export interface StoredAuthTokens {
   accessToken: string;
@@ -51,15 +51,23 @@ export function clearAuthTokens(): void {
   }
 }
 
-const DEFAULT_BUDGETS: PeriodBudgets = {
-  DAILY: 0,
-  WEEKLY: 0,
-  MONTHLY: 0,
-  YEARLY: 0,
-};
+export function loadStoredDarkMode(): boolean {
+  try {
+    return localStorage.getItem(THEME_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function saveStoredDarkMode(darkMode: boolean): void {
+  try {
+    localStorage.setItem(THEME_KEY, String(darkMode));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  budgets: { ...DEFAULT_BUDGETS },
   defaultPaymentMethod: '현금',
   expenseCategories: [...DEFAULT_EXPENSE_CATEGORIES],
   incomeCategories: [...DEFAULT_INCOME_CATEGORIES],
@@ -90,10 +98,6 @@ function normalizeStringList(value: unknown, fallback: string[]): string[] {
   return cleaned.length > 0 ? cleaned : [...fallback];
 }
 
-function safeBudget(val: unknown): number {
-  return typeof val === 'number' && Number.isFinite(val) && val >= 0 ? val : 0;
-}
-
 function safePeriod(val: unknown): StatsPeriod {
   if (val === 'DAILY' || val === 'WEEKLY' || val === 'MONTHLY' || val === 'YEARLY') {
     return val;
@@ -117,26 +121,31 @@ function safeSplitStyle(val: unknown): ExpenseSplitStyle {
   return 'integrated';
 }
 
-export function loadSettings(): AppSettings {
-  try {
-    const raw = localStorage.getItem(SETTINGS_KEY) ?? localStorage.getItem(LEGACY_SETTINGS_KEY);
-    if (!raw) return DEFAULT_SETTINGS;
-    const parsed = JSON.parse(raw) as Partial<AppSettings> & { monthlyBudget?: number };
+function settingsKey(userId: number, bookId: number | null): string {
+  return `${SETTINGS_PREFIX}:u${userId}:b${bookId ?? 0}`;
+}
 
-    const budgets: PeriodBudgets = parsed.budgets
-      ? {
-          DAILY: safeBudget(parsed.budgets.DAILY),
-          WEEKLY: safeBudget(parsed.budgets.WEEKLY),
-          MONTHLY: safeBudget(parsed.budgets.MONTHLY),
-          YEARLY: safeBudget(parsed.budgets.YEARLY),
-        }
-      : {
-          ...DEFAULT_BUDGETS,
-          MONTHLY: safeBudget(parsed.monthlyBudget),
-        };
+function draftKey(userId: number, bookId: number | null): string {
+  return `${DRAFT_PREFIX}:u${userId}:b${bookId ?? 0}`;
+}
+
+function historyKey(userId: number, bookId: number | null): string {
+  return `${HISTORY_PREFIX}:u${userId}:b${bookId ?? 0}`;
+}
+
+export function loadSettings(userId?: number | null, bookId?: number | null): AppSettings {
+  if (!userId) {
+    return { ...DEFAULT_SETTINGS, darkMode: loadStoredDarkMode() };
+  }
+  try {
+    const scopedKey = settingsKey(userId, bookId ?? null);
+    const raw = localStorage.getItem(scopedKey) ?? localStorage.getItem(LEGACY_SETTINGS_KEY);
+    if (!raw) {
+      return { ...DEFAULT_SETTINGS, darkMode: loadStoredDarkMode() };
+    }
+    const parsed = JSON.parse(raw) as Partial<AppSettings>;
 
     return {
-      budgets,
       defaultPaymentMethod:
         typeof parsed.defaultPaymentMethod === 'string' && parsed.defaultPaymentMethod.trim()
           ? parsed.defaultPaymentMethod.trim()
@@ -148,24 +157,34 @@ export function loadSettings(): AppSettings {
       showNetBalance: parsed.showNetBalance !== false,
       showBudgetInStats: parsed.showBudgetInStats !== false,
       expenseSplitStyle: safeSplitStyle(parsed.expenseSplitStyle),
-      darkMode: Boolean(parsed.darkMode),
+      darkMode: typeof parsed.darkMode === 'boolean' ? parsed.darkMode : loadStoredDarkMode(),
     };
   } catch {
-    return DEFAULT_SETTINGS;
+    return { ...DEFAULT_SETTINGS, darkMode: loadStoredDarkMode() };
   }
 }
 
-export function saveSettings(settings: AppSettings): void {
+export function saveSettings(
+  settings: AppSettings,
+  userId?: number | null,
+  bookId?: number | null
+): void {
+  saveStoredDarkMode(settings.darkMode);
+  if (!userId) return;
   try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    localStorage.setItem(settingsKey(userId, bookId ?? null), JSON.stringify(settings));
   } catch {
     // ignore storage quota errors
   }
 }
 
-export function loadComposerDraft(): ComposerDraftState {
+export function loadComposerDraft(
+  userId?: number | null,
+  bookId?: number | null
+): ComposerDraftState {
+  if (!userId) return EMPTY_DRAFT;
   try {
-    const raw = localStorage.getItem(DRAFT_KEY);
+    const raw = localStorage.getItem(draftKey(userId, bookId ?? null));
     if (!raw) return EMPTY_DRAFT;
     const parsed = JSON.parse(raw) as Partial<ComposerDraftState>;
     return {
@@ -178,17 +197,26 @@ export function loadComposerDraft(): ComposerDraftState {
   }
 }
 
-export function saveComposerDraft(draft: ComposerDraftState): void {
+export function saveComposerDraft(
+  draft: ComposerDraftState,
+  userId?: number | null,
+  bookId?: number | null
+): void {
+  if (!userId) return;
   try {
-    localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+    localStorage.setItem(draftKey(userId, bookId ?? null), JSON.stringify(draft));
   } catch {
     // ignore storage quota errors
   }
 }
 
-export function loadInputHistory(): InputHistoryItem[] {
+export function loadInputHistory(
+  userId?: number | null,
+  bookId?: number | null
+): InputHistoryItem[] {
+  if (!userId) return [];
   try {
-    const raw = localStorage.getItem(HISTORY_KEY);
+    const raw = localStorage.getItem(historyKey(userId, bookId ?? null));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? (parsed as InputHistoryItem[]) : [];
@@ -197,9 +225,17 @@ export function loadInputHistory(): InputHistoryItem[] {
   }
 }
 
-export function saveInputHistory(history: InputHistoryItem[]): void {
+export function saveInputHistory(
+  history: InputHistoryItem[],
+  userId?: number | null,
+  bookId?: number | null
+): void {
+  if (!userId) return;
   try {
-    localStorage.setItem(HISTORY_KEY, JSON.stringify(history.slice(0, 100)));
+    localStorage.setItem(
+      historyKey(userId, bookId ?? null),
+      JSON.stringify(history.slice(0, 100))
+    );
   } catch {
     // ignore storage quota errors
   }
