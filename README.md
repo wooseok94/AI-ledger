@@ -37,6 +37,11 @@ AI-ledger/
 
 ## 버전 히스토리 (Changelog)
 
+### `v0.17.1` *(2026-12-24)*
+- **Docker/Nginx 리버스 프록시 `POST /api/auth/*` `403 Invalid CORS request` 수정**:
+  - `frontend/nginx.conf`: `proxy_set_header Host $host` → `$http_host`(+ `X-Forwarded-Host`)로 수정해 `:3000` 포트가 제거되어 교차 출처로 오인되던 문제 해결
+  - `WebConfig`: Spring Security 연동 `CorsConfigurationSource` 빈 도입 및 `CORS_ALLOWED_ORIGINS` 환경변수 지원 (`http://localhost:*`, `http://127.0.0.1:*` 기본 허용 + `server.forward-headers-strategy: framework`)
+
 ### `v0.17.0` *(2026-12-24)*
 - **관리자 회원 승인제 (`UserRole`: `ADMIN`/`USER`, `UserStatus`: `PENDING`/`APPROVED`/`REJECTED`)**:
   - `.env`의 `ADMIN_EMAIL` 지정 계정(미지정 시 최초 가입 1번째 계정)만 자동 `ADMIN` 승인, 이후 가입 신청자는 `PENDING` 상태로 저장되어 관리자 승인 전까지 로그인·API 접근 차단

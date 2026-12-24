@@ -37,6 +37,7 @@ services:
       GEMINI_DAILY_LIMIT: ${GEMINI_DAILY_LIMIT:-1500}
       JWT_SECRET: ${JWT_SECRET:-ai-ledger-dev-only-jwt-secret-key-please-override-in-production-2026}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:*,http://127.0.0.1:*,https://localhost:*}
       SEED_DUMMY_DATA: ${SEED_DUMMY_DATA:-false}
       TZ: Asia/Seoul
     ports:

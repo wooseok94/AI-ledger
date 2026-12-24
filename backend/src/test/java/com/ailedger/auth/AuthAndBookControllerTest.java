@@ -105,8 +105,9 @@ class AuthAndBookControllerTest {
 				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$[0].createdByName").value("우석"));
 
-		// 2nd User signs up -> PENDING approval (no tokens issued yet)
+		// 2nd User signs up with localhost:3000 Origin header (Docker/Nginx) -> PENDING approval
 		String pendingRes = mockMvc.perform(post("/api/auth/signup")
+						.header("Origin", "http://localhost:3000")
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
 								{

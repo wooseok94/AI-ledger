@@ -1,3 +1,6 @@
+server:
+  forward-headers-strategy: framework
+
 spring:
   application:
     name: ai-ledger-backend
@@ -30,6 +33,8 @@ gemini:
 app:
   seed-dummy-data: true
   ensure-default-cash: true
+  cors:
+    allowed-origin-patterns: ${CORS_ALLOWED_ORIGINS:http://localhost:*,http://127.0.0.1:*,https://localhost:*}
   admin:
     email: ${ADMIN_EMAIL:}
   jwt:
