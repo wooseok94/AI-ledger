@@ -1,6 +1,9 @@
 package com.ailedger.auth;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -21,6 +24,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest
@@ -66,7 +70,7 @@ class AuthAndBookControllerTest {
 	}
 
 	@Test
-	void unauthenticatedBlockedDataIsolatedAndSharedBookInviteWorks() throws Exception {
+	void approvalWorkflowDataIsolationAndSharedBookInviteWork() throws Exception {
 		// Protected API returns 401 without JWT
 		mockMvc.perform(get("/api/ledger/entries"))
 				.andExpect(status().isUnauthorized())
@@ -77,12 +81,12 @@ class AuthAndBookControllerTest {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.status").value("UP"));
 
-		// User A signs up and records an entry
-		TestAuthHelper.AuthTokens userA = TestAuthHelper.signup(
+		// 1st User (Admin) signs up -> auto-approved ADMIN
+		TestAuthHelper.AuthTokens admin = TestAuthHelper.signup(
 				mockMvc, objectMapper, "a@test.com", "pass1234", "우석", null);
 
 		mockMvc.perform(post("/api/ledger/entries")
-						.header("Authorization", userA.bearer())
+						.header("Authorization", admin.bearer())
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
 								{
@@ -101,29 +105,99 @@ class AuthAndBookControllerTest {
 				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$[0].createdByName").value("우석"));
 
-		// User B signs up separately -> must NOT see User A's data
-		TestAuthHelper.AuthTokens userB = TestAuthHelper.signup(
-				mockMvc, objectMapper, "b@test.com", "pass1234", "지민", null);
+		// 2nd User signs up -> PENDING approval (no tokens issued yet)
+		String pendingRes = mockMvc.perform(post("/api/auth/signup")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{
+									"email": "b@test.com",
+									"password": "pass1234",
+									"name": "지민"
+								}
+								"""))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.pendingApproval").value(true))
+				.andExpect(jsonPath("$.accessToken").value(nullValue()))
+				.andExpect(jsonPath("$.user.status").value("PENDING"))
+				.andReturn()
+				.getResponse()
+				.getContentAsString();
+		long userBId = objectMapper.readTree(pendingRes).get("user").get("id").asLong();
 
+		// Duplicate signup with PENDING email clearly informs user it is already awaiting approval
+		mockMvc.perform(post("/api/auth/signup")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{
+									"email": "b@test.com",
+									"password": "pass1234",
+									"name": "지민"
+								}
+								"""))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.message", containsString("이미 가입 승인 대기 중")));
+
+		// PENDING user cannot login yet
+		mockMvc.perform(post("/api/auth/login")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{ "email": "b@test.com", "password": "pass1234" }
+								"""))
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.message", containsString("승인 대기")));
+
+		// Admin lists users and approves User B
+		mockMvc.perform(get("/api/admin/users")
+						.header("Authorization", admin.bearer()))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$", hasSize(2)))
+				.andExpect(jsonPath("$[0].status").value("PENDING"));
+
+		mockMvc.perform(post("/api/admin/users/{id}/approve", userBId)
+						.header("Authorization", admin.bearer()))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("APPROVED"));
+
+		// Now User B can login and has isolated data
+		String userBLoginRes = mockMvc.perform(post("/api/auth/login")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{ "email": "b@test.com", "password": "pass1234" }
+								"""))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.pendingApproval").value(false))
+				.andExpect(jsonPath("$.accessToken").isNotEmpty())
+				.andReturn()
+				.getResponse()
+				.getContentAsString();
+		JsonNode userBNode = objectMapper.readTree(userBLoginRes);
+		String userBBearer = "Bearer " + userBNode.get("accessToken").asString();
+
+		// Non-admin cannot access admin endpoints
+		mockMvc.perform(get("/api/admin/users")
+						.header("Authorization", userBBearer))
+				.andExpect(status().isForbidden());
+
+		// User B must NOT see Admin's private data before joining
 		mockMvc.perform(get("/api/ledger/entries")
-						.header("Authorization", userB.bearer())
+						.header("Authorization", userBBearer)
 						.param("year", "2026")
 						.param("month", "12"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$", hasSize(0)));
 
-		// User B joins User A's book via inviteCode -> now shares the book and sees User A's entry!
+		// User B joins Admin's book via inviteCode -> now shares the book and sees Admin's entry
 		mockMvc.perform(post("/api/books/join")
-						.header("Authorization", userB.bearer())
+						.header("Authorization", userBBearer)
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
 								{ "inviteCode": "%s" }
-								""".formatted(userA.inviteCode())))
+								""".formatted(admin.inviteCode())))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.memberCount").value(2));
 
 		mockMvc.perform(get("/api/ledger/entries")
-						.header("Authorization", userB.bearer())
+						.header("Authorization", userBBearer)
 						.param("year", "2026")
 						.param("month", "12"))
 				.andExpect(status().isOk())
@@ -131,22 +205,36 @@ class AuthAndBookControllerTest {
 				.andExpect(jsonPath("$[0].item").value("저녁 외식"))
 				.andExpect(jsonPath("$[0].createdByName").value("우석"));
 
+		// Admin rejects User B -> immediate API block, then Admin deletes rejected account
+		mockMvc.perform(post("/api/admin/users/{id}/reject", userBId)
+						.header("Authorization", admin.bearer()))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("REJECTED"));
+
+		mockMvc.perform(get("/api/ledger/entries")
+						.header("Authorization", userBBearer))
+				.andExpect(status().isForbidden());
+
+		mockMvc.perform(delete("/api/admin/users/{id}", userBId)
+						.header("Authorization", admin.bearer()))
+				.andExpect(status().isNoContent());
+
 		// Refresh token rotates and logout invalidates it
 		String refreshed = mockMvc.perform(post("/api/auth/refresh")
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
 								{ "refreshToken": "%s" }
-								""".formatted(userA.refreshToken())))
+								""".formatted(admin.refreshToken())))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.accessToken").isNotEmpty())
 				.andReturn()
 				.getResponse()
 				.getContentAsString();
 
-		String rotatedRefresh = objectMapper.readTree(refreshed).get("refreshToken").asText();
+		String rotatedRefresh = objectMapper.readTree(refreshed).get("refreshToken").asString();
 
 		mockMvc.perform(post("/api/auth/logout")
-						.header("Authorization", userA.bearer())
+						.header("Authorization", admin.bearer())
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("""
 								{ "refreshToken": "%s" }

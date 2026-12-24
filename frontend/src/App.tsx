@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Users, Wallet } from 'lucide-react';
 import { ledgerApi, setAuthExpiredHandler, type PeriodQuery } from './api/ledgerApi';
 import { AssetsView } from './components/AssetsView';
-import { AuthView } from './components/AuthView';
+import { AuthView, type SignupSubmitResult } from './components/AuthView';
 import { BottomNav } from './components/BottomNav';
 import { BudgetView } from './components/BudgetView';
 import { EntryList, type EntryTypeFilter } from './components/EntryList';
@@ -11,6 +11,7 @@ import { SettingsView } from './components/SettingsView';
 import { StatsDashboard } from './components/StatsDashboard';
 import type {
   ActiveTab,
+  AdminUserItem,
   AppSettings,
   Asset,
   AssetOverview,
@@ -64,6 +65,8 @@ export default function App() {
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
   const [authUser, setAuthUser] = useState<UserProfile | null>(null);
   const [books, setBooks] = useState<LedgerBook[]>([]);
+  const [adminUsers, setAdminUsers] = useState<AdminUserItem[]>([]);
+  const [loadingAdminUsers, setLoadingAdminUsers] = useState(false);
   const [authChecking, setAuthChecking] = useState(true);
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('stats');
@@ -227,6 +230,7 @@ export default function App() {
   const resetSignedOutState = useCallback(() => {
     setAuthUser(null);
     setBooks([]);
+    setAdminUsers([]);
     setAssetOverview(null);
     setCards([]);
     setCreditCardBills([]);
@@ -269,6 +273,23 @@ export default function App() {
       });
   }, [refreshHealth, resetSignedOutState]);
 
+  const refreshAdminUsers = useCallback(async () => {
+    setLoadingAdminUsers(true);
+    try {
+      const list = await ledgerApi.getAdminUsers();
+      setAdminUsers(list);
+    } catch {
+      // non-admin or network issue
+    } finally {
+      setLoadingAdminUsers(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!authUser || authUser.role !== 'ADMIN') return;
+    void refreshAdminUsers();
+  }, [authUser, refreshAdminUsers]);
+
   useEffect(() => {
     if (!authUser) return;
     void loadAssetsCardsBudgets();
@@ -283,6 +304,9 @@ export default function App() {
     setErrorMessage(null);
     try {
       const res = await ledgerApi.login(payload);
+      if (!res.accessToken || !res.refreshToken) {
+        return res.message ?? '로그인할 수 없습니다.';
+      }
       saveAuthTokens({ accessToken: res.accessToken, refreshToken: res.refreshToken });
       setAuthUser(res.user);
       setBooks(res.books);
@@ -293,17 +317,60 @@ export default function App() {
     }
   }
 
-  async function handleSignup(payload: SignupPayload): Promise<string | null> {
+  async function handleSignup(payload: SignupPayload): Promise<SignupSubmitResult> {
     setErrorMessage(null);
     try {
       const res = await ledgerApi.signup(payload);
+      if (res.pendingApproval || !res.accessToken || !res.refreshToken) {
+        return {
+          pendingApproval: true,
+          message:
+            res.message ??
+            '가입 신청이 완료되었습니다. 관리자 승인 후 로그인할 수 있습니다.',
+        };
+      }
       saveAuthTokens({ accessToken: res.accessToken, refreshToken: res.refreshToken });
       setAuthUser(res.user);
       setBooks(res.books);
       showToast(`${res.user.name}님, 가입을 환영합니다!`);
-      return null;
+      return { pendingApproval: false };
     } catch (err) {
-      return err instanceof Error ? err.message : '회원가입에 실패했습니다.';
+      return {
+        error: err instanceof Error ? err.message : '회원가입에 실패했습니다.',
+      };
+    }
+  }
+
+  async function handleApproveUser(id: number) {
+    setErrorMessage(null);
+    try {
+      const updated = await ledgerApi.approveUser(id);
+      await Promise.all([refreshAdminUsers(), syncBooksFromMe()]);
+      showToast(`${updated.name}님의 가입을 승인했습니다.`);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : '회원 승인에 실패했습니다.');
+    }
+  }
+
+  async function handleRejectUser(id: number) {
+    setErrorMessage(null);
+    try {
+      const updated = await ledgerApi.rejectUser(id);
+      await refreshAdminUsers();
+      showToast(`${updated.name}님의 계정을 거절/차단했습니다.`);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : '회원 거절에 실패했습니다.');
+    }
+  }
+
+  async function handleDeleteUser(id: number) {
+    setErrorMessage(null);
+    try {
+      await ledgerApi.deleteUser(id);
+      await refreshAdminUsers();
+      showToast('신청 계정을 삭제했습니다.');
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : '계정 삭제에 실패했습니다.');
     }
   }
 
@@ -972,6 +1039,8 @@ export default function App() {
             section={moreSection}
             user={authUser}
             books={books}
+            adminUsers={adminUsers}
+            loadingAdminUsers={loadingAdminUsers}
             settings={settings}
             paymentMethods={paymentMethods}
             cards={cards}
@@ -987,6 +1056,10 @@ export default function App() {
             onActivateBook={handleActivateBook}
             onRenameBook={handleRenameBook}
             onRegenerateInvite={handleRegenerateInvite}
+            onRefreshAdminUsers={refreshAdminUsers}
+            onApproveUser={handleApproveUser}
+            onRejectUser={handleRejectUser}
+            onDeleteUser={handleDeleteUser}
             onLogout={handleLogout}
             onAddCategory={handleAddCategory}
             onRemoveCategories={handleRemoveCategories}

@@ -60,6 +60,12 @@ spec:
                 secretKeyRef:
                   name: ai-ledger-secret
                   key: JWT_SECRET
+            - name: ADMIN_EMAIL
+              valueFrom:
+                secretKeyRef:
+                  name: ai-ledger-secret
+                  key: ADMIN_EMAIL
+                  optional: true
           resources:
             requests:
               cpu: 200m

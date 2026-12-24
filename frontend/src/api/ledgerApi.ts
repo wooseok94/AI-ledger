@@ -1,4 +1,5 @@
 import type {
+  AdminUserItem,
   Asset,
   AssetOverview,
   AssetTimeline,
@@ -90,6 +91,11 @@ async function tryRefreshAccessToken(): Promise<string | null> {
         return null;
       }
       const data = (await res.json()) as AuthResponse;
+      if (!data.accessToken || !data.refreshToken) {
+        clearAuthTokens();
+        onAuthExpiredHandler?.();
+        return null;
+      }
       saveAuthTokens({
         accessToken: data.accessToken,
         refreshToken: data.refreshToken,
@@ -188,6 +194,29 @@ export const ledgerApi = {
 
   me(): Promise<MeResponse> {
     return request<MeResponse>('/api/auth/me');
+  },
+
+  // Admin User Approval
+  getAdminUsers(): Promise<AdminUserItem[]> {
+    return request<AdminUserItem[]>('/api/admin/users');
+  },
+
+  approveUser(id: number): Promise<AdminUserItem> {
+    return request<AdminUserItem>(`/api/admin/users/${id}/approve`, {
+      method: 'POST',
+    });
+  },
+
+  rejectUser(id: number): Promise<AdminUserItem> {
+    return request<AdminUserItem>(`/api/admin/users/${id}/reject`, {
+      method: 'POST',
+    });
+  },
+
+  deleteUser(id: number): Promise<void> {
+    return request<void>(`/api/admin/users/${id}`, {
+      method: 'DELETE',
+    });
   },
 
   // Shared Ledger Books

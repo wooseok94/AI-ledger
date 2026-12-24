@@ -16,4 +16,6 @@ public interface LedgerBookMemberRepository extends JpaRepository<LedgerBookMemb
 	boolean existsByBookIdAndUserId(Long bookId, Long userId);
 
 	long countByBookId(Long bookId);
+
+	void deleteByUserId(Long userId);
 }

@@ -4047,3 +4047,184 @@ html.dark .floating-toast svg {
   font-family: inherit;
   font-size: 0.88rem;
 }
+
+/* v0.17.0 Admin approval, pending signup card, confirm password hint */
+.field-hint-error {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--expense);
+}
+
+.auth-pending-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.65rem;
+}
+
+.auth-pending-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background: rgba(245, 158, 11, 0.16);
+  color: #d97706;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+html.dark .auth-pending-icon {
+  color: #fbbf24;
+}
+
+.auth-pending-card h2 {
+  margin: 0.2rem 0 0;
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+
+.auth-pending-msg {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.5;
+}
+
+.auth-pending-email {
+  padding: 0.42rem 0.85rem;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.auth-pending-sub {
+  margin: 0 0 0.4rem;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.account-name-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+}
+
+.menu-icon.rose {
+  background: rgba(244, 63, 94, 0.14);
+  color: #e11d48;
+}
+
+html.dark .menu-icon.rose {
+  color: #fb7185;
+}
+
+.pending-count-badge {
+  padding: 0.16rem 0.55rem;
+  border-radius: 999px;
+  background: var(--expense);
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.admin-user-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.62rem;
+}
+
+.admin-user-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.85rem 0.92rem;
+  border-radius: 14px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+
+.admin-user-main {
+  display: flex;
+  flex-direction: column;
+  gap: 0.24rem;
+}
+
+.admin-user-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.admin-user-top strong {
+  font-size: 0.92rem;
+  font-weight: 800;
+}
+
+.admin-user-email {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.admin-user-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.admin-invite-tag {
+  padding: 0.08rem 0.42rem;
+  border-radius: 6px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 700;
+}
+
+.status-badge {
+  font-size: 0.69rem;
+  font-weight: 700;
+  padding: 0.12rem 0.48rem;
+  border-radius: 999px;
+}
+
+.status-badge.pending {
+  background: rgba(245, 158, 11, 0.16);
+  color: #b45309;
+}
+
+html.dark .status-badge.pending {
+  color: #fbbf24;
+}
+
+.status-badge.approved {
+  background: var(--income-soft);
+  color: var(--income);
+}
+
+.status-badge.rejected {
+  background: var(--expense-soft);
+  color: var(--expense);
+}
+
+.admin-user-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.45rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
+}

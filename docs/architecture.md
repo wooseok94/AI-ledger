@@ -1,4 +1,4 @@
-# AI-ledger 아키텍처 & 기능 명세 (`v0.16.0`)
+# AI-ledger 아키텍처 & 기능 명세 (`v0.17.0`)
 
 ## 1. 시스템 개요
 
@@ -18,9 +18,13 @@
 
 ---
 
-## 2. 핵심 사용자 플로우 (`v0.16.0` 구현 기준)
+## 2. 핵심 사용자 플로우 (`v0.17.0` 구현 기준)
 
-### 2-0. 회원 인증 & 공유 가계부 (`v0.16.0`)
+### 2-0. 회원 인증, 관리자 승인제 & 공유 가계부 (`v0.16.0` ~ `v0.17.0`)
+- **관리자 승인제 (`PENDING` → `APPROVED` / `REJECTED`)**:
+  - `ADMIN_EMAIL` 지정 계정(미지정 시 최초 가입 1번째 계정)이 자동으로 `ADMIN` 권한을 획득하며, 이후 일반 가입 신청자는 `PENDING` 상태로 등록
+  - 회원가입 화면에 **`비밀번호 확인`** 입력란을 제공하고, 이미 승인 대기 중인 이메일로 중복 신청 시 승인 대기 안내 화면을 표시
+  - `ADMIN` 전용 `더보기 → 회원 승인 관리` 화면에서 대기 회원을 `승인`(신청 시 입력한 초대 코드 가계부 자동 합류 또는 기본 가계부 생성), `거절/차단`(Refresh Token 즉시 폐기 + 보호 API 즉시 차단), `삭제` 처리 가능
 - **JWT 인증 흐름**:
   - 로그인/회원가입 시 Access Token(1h) + Refresh Token(30d) 발급, 이후 모든 보호 API 요청에 `Authorization: Bearer <accessToken>` 헤더 첨부
   - Access Token 만료(`401`) 시 프론트엔드 API 클라이언트가 Refresh Token으로 자동 회전 재발급 후 실패 요청을 1회 자동 재시도
@@ -70,7 +74,7 @@
 ## 3. 데이터 모델
 
 ### `users`, `refresh_tokens`, `ledger_books`, `ledger_book_members` (인증 & 공유 가계부)
-- `users`: `id`, `email(UNIQUE)`, `password_hash(BCrypt)`, `name`, `active_book_id`, `created_at`, `updated_at`
+- `users`: `id`, `email(UNIQUE)`, `password_hash(BCrypt)`, `name`, `role(ADMIN|USER)`, `status(PENDING|APPROVED|REJECTED)`, `pending_invite_code`, `active_book_id`, `created_at`, `updated_at`
 - `refresh_tokens`: `id`, `user_id`, `token(UNIQUE)`, `expires_at`, `revoked`, `created_at`
 - `ledger_books`: `id`, `name`, `invite_code(UNIQUE, 8자 영숫자)`, `created_at`, `updated_at`
 - `ledger_book_members`: `id`, `book_id`, `user_id`, `role(OWNER|MEMBER)`, `joined_at` (`(book_id, user_id)` 유니크)
@@ -105,13 +109,14 @@
 
 ---
 
-## 4. REST API 명세 (`v0.16.0`)
+## 4. REST API 명세 (`v0.17.0`)
 
 | Method | Path | 설명 |
 | :--- | :--- | :--- |
 | `GET` | `/api/health` | 서버 상태, 연결 DB 엔진(`H2`/`PostgreSQL`), 데모 계정 활성화 여부, Gemini 모델명·사용량 조회 *(공개)* |
-| `POST` | `/api/auth/signup`, `/login`, `/refresh`, `/logout` | 회원가입(초대 코드 합류 지원), 로그인, 회전식 Refresh Token 재발급, 로그아웃 |
-| `GET` | `/api/auth/me` | 현재 로그인 사용자 정보 및 소속 가계부 목록 조회 |
+| `POST` | `/api/auth/signup`, `/login`, `/refresh`, `/logout` | 회원가입(관리자 승인 대기 처리·중복 상태 안내), 로그인, 회전식 Refresh Token 재발급, 로그아웃 |
+| `GET` | `/api/auth/me` | 현재 로그인 사용자 정보(역할·상태 포함) 및 소속 가계부 목록 조회 |
+| `GET` / `POST` / `DELETE` | `/api/admin/users`, `/{id}/approve`, `/{id}/reject`, `/{id}` | *(관리자 전용)* 회원 목록 조회, 가입 승인(초대 코드 자동 합류), 거절/차단, 계정 삭제 |
 | `GET` / `POST` / `PATCH` | `/api/books`, `/api/books/join`, `/api/books/{id}`, `/api/books/{id}/activate`, `/api/books/{id}/regenerate-invite` | 공유 가계부 조회·생성·초대 코드 참여·이름 변경·활성 가계부 전환·초대 코드 재발급 |
 | `POST` | `/api/ledger/parse` | 자연어 문장 + 커스텀 카테고리/결제수단 컨텍스트 → 거래 항목 후보 JSON 파싱 |
 | `POST` | `/api/ledger/entries` | 거래 항목 단건/다건 저장 *(체크카드·계좌·페이·현금·수입 자동 잔액 반영, 신용카드는 제외)* |

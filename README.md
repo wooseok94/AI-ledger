@@ -37,6 +37,16 @@ AI-ledger/
 
 ## 버전 히스토리 (Changelog)
 
+### `v0.17.0` *(2026-12-24)*
+- **관리자 회원 승인제 (`UserRole`: `ADMIN`/`USER`, `UserStatus`: `PENDING`/`APPROVED`/`REJECTED`)**:
+  - `.env`의 `ADMIN_EMAIL` 지정 계정(미지정 시 최초 가입 1번째 계정)만 자동 `ADMIN` 승인, 이후 가입 신청자는 `PENDING` 상태로 저장되어 관리자 승인 전까지 로그인·API 접근 차단
+  - 가입 시 공유 가계부 초대 코드를 입력하면 관리자 승인 시점에 해당 공유 가계부로 자동 합류 *(승인 전 멤버 노출 방지)*
+  - **중복 이메일 상태별 안내**: 이미 승인 대기 중인 이메일로 재신청 시 `"이미 가입 승인 대기 중인 이메일입니다"` 안내 카드 표시
+  - **회원가입 비밀번호 확인(`비밀번호 확인`)** 입력란 및 실시간 불일치 검증 추가
+- **관리자 전용 회원 승인 API (`/api/admin/users/*`) 및 `더보기 → 회원 승인 관리` UI**:
+  - `ADMIN` 계정에게만 노출되는 `승인 대기 / 승인됨 / 거절됨` 탭 화면과 대기 인원 배지
+  - 원클릭 `승인`, `거절/차단`(Refresh Token 즉시 폐기 및 API 즉시 차단), 미승인/거절 계정 영구 `삭제` 지원
+
 ### `v0.16.0` *(2026-12-24)*
 - **Spring Security + JWT 인증 시스템 (`/api/auth/*`)**:
   - `BCrypt` 비밀번호 해싱, Stateless HS256 Access Token(1시간) + DB 저장 회전식 Refresh Token(30일, 로그아웃 시 즉시 폐기)
@@ -179,7 +189,8 @@ AI-ledger/
 | :--- | :--- | :--- |
 | `GET` | `/api/health` | 서버 상태, DB 엔진, 데모 계정 여부 및 Gemini 설정 확인 *(공개)* |
 | `POST` | `/api/auth/signup`, `/login`, `/refresh`, `/logout` | 회원가입(초대 코드 선택), 로그인, 토큰 회전 재발급, 로그아웃 |
-| `GET` | `/api/auth/me` | 현재 로그인 사용자 프로필 및 소속 공유 가계부 목록 조회 |
+| `GET` | `/api/auth/me` | 현재 로그인 사용자 프로필(역할·상태 포함) 및 소속 공유 가계부 목록 조회 |
+| `GET` / `POST` / `DELETE` | `/api/admin/users`, `/{id}/approve`, `/{id}/reject`, `/{id}` | *(관리자 전용)* 전체 회원 목록 조회, 가입 승인, 거절/차단(세션 즉시 폐기), 계정 삭제 |
 | `GET` / `POST` / `PATCH` | `/api/books`, `/api/books/join`, `/api/books/{id}/activate` | 공유 가계부 조회·생성·초대 코드 참여·전환·이름 변경·초대 코드 재발급 |
 | `POST` | `/api/ledger/parse` | 자연어 문장 → 구조화된 거래 항목 후보 파싱 (Gemini API) |
 | `POST` | `/api/ledger/entries` | 거래 항목 단건/다건 저장 |

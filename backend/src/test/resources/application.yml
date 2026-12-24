@@ -1,6 +1,8 @@
 app:
   seed-dummy-data: false
   ensure-default-cash: false
+  admin:
+    email: ""
   jwt:
     secret: ai-ledger-test-jwt-secret-key-at-least-32-bytes-long-2026
     access-expiration-seconds: 3600

@@ -6,6 +6,8 @@ import com.ailedger.asset.domain.AssetType;
 import com.ailedger.asset.repository.AssetBalanceHistoryRepository;
 import com.ailedger.asset.repository.AssetRepository;
 import com.ailedger.auth.domain.User;
+import com.ailedger.auth.domain.UserRole;
+import com.ailedger.auth.domain.UserStatus;
 import com.ailedger.auth.repository.UserRepository;
 import com.ailedger.book.domain.BookRole;
 import com.ailedger.book.domain.LedgerBook;
@@ -88,7 +90,10 @@ public class DataSeeder implements ApplicationRunner {
 		User demoUser = userRepository.save(new User(
 				"demo@ailedger.com",
 				passwordEncoder.encode("demo1234"),
-				"우석"));
+				"우석",
+				UserRole.ADMIN,
+				UserStatus.APPROVED,
+				null));
 
 		LedgerBook demoBook = bookRepository.save(new LedgerBook(
 				"우리집 공유 가계부", "DEMO2026", demoUser.getId()));

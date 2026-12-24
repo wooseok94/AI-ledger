@@ -4,6 +4,7 @@ export type BudgetMode = 'MONTHLY' | 'WEEKLY';
 export type ActiveTab = 'stats' | 'assets' | 'budget' | 'more';
 export type MoreSection =
   | 'menu'
+  | 'admin-users'
   | 'books'
   | 'assets'
   | 'cards'
@@ -14,12 +15,27 @@ export type MoreSection =
   | 'history';
 
 export type BookRole = 'OWNER' | 'MEMBER';
+export type UserRole = 'ADMIN' | 'USER';
+export type UserStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 
 export interface UserProfile {
   id: number;
   email: string;
   name: string;
+  role: UserRole;
+  status: UserStatus;
   activeBookId: number | null;
+}
+
+export interface AdminUserItem {
+  id: number;
+  email: string;
+  name: string;
+  role: UserRole;
+  status: UserStatus;
+  pendingInviteCode: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface BookMember {
@@ -42,8 +58,10 @@ export interface LedgerBook {
 }
 
 export interface AuthResponse {
-  accessToken: string;
-  refreshToken: string;
+  accessToken: string | null;
+  refreshToken: string | null;
+  pendingApproval: boolean;
+  message: string | null;
   user: UserProfile;
   books: LedgerBook[];
 }

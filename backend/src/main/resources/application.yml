@@ -30,6 +30,8 @@ gemini:
 app:
   seed-dummy-data: true
   ensure-default-cash: true
+  admin:
+    email: ${ADMIN_EMAIL:}
   jwt:
     secret: ${JWT_SECRET:ai-ledger-local-dev-jwt-secret-key-please-change-in-prod-32bytes!}
     access-expiration-seconds: ${JWT_ACCESS_EXPIRATION_SECONDS:3600}

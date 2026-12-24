@@ -34,8 +34,20 @@ public class CurrentUserContext {
 
 	public User requireUserEntity() {
 		AuthenticatedUser principal = requirePrincipal();
-		return userRepository.findById(principal.userId())
+		User user = userRepository.findById(principal.userId())
 				.orElseThrow(() -> new UnauthorizedException("유효하지 않은 사용자입니다."));
+		if (!user.isApproved()) {
+			throw new ForbiddenException("승인되지 않았거나 이용이 제한된 계정입니다.");
+		}
+		return user;
+	}
+
+	public User requireAdminEntity() {
+		User user = requireUserEntity();
+		if (!user.isAdmin()) {
+			throw new ForbiddenException("관리자 권한이 필요합니다.");
+		}
+		return user;
 	}
 
 	public Long requireActiveBookId() {

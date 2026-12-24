@@ -16,6 +16,7 @@ import {
   Plus,
   RefreshCw,
   Server,
+  ShieldCheck,
   SlidersHorizontal,
   Sun,
   Tag,
@@ -23,6 +24,8 @@ import {
   TrendingDown,
   TrendingUp,
   User,
+  UserCheck,
+  UserX,
   Users,
   Wallet,
   WalletCards,
@@ -31,6 +34,7 @@ import {
 import {
   ASSET_TYPE_LABELS,
   CARD_TYPE_LABELS,
+  type AdminUserItem,
   type AppSettings,
   type Asset,
   type AssetOverview,
@@ -50,6 +54,7 @@ import {
   type UpdateAssetPayload,
   type UpdateCardPayload,
   type UserProfile,
+  type UserStatus,
 } from '../types/ledger';
 import { formatNumberInput, formatWon, parseNumberInput } from '../utils/format';
 
@@ -57,6 +62,8 @@ interface SettingsViewProps {
   section: MoreSection;
   user: UserProfile;
   books: LedgerBook[];
+  adminUsers: AdminUserItem[];
+  loadingAdminUsers: boolean;
   settings: AppSettings;
   paymentMethods: string[];
   cards: CardItem[];
@@ -72,6 +79,10 @@ interface SettingsViewProps {
   onActivateBook: (bookId: number) => Promise<boolean>;
   onRenameBook: (bookId: number, name: string) => Promise<boolean>;
   onRegenerateInvite: (bookId: number) => Promise<boolean>;
+  onRefreshAdminUsers: () => Promise<void>;
+  onApproveUser: (id: number) => Promise<void>;
+  onRejectUser: (id: number) => Promise<void>;
+  onDeleteUser: (id: number) => Promise<void>;
   onLogout: () => Promise<void>;
   onAddCategory: (type: TransactionType, name: string) => void;
   onRemoveCategories: (type: TransactionType, names: string[]) => void;
@@ -375,6 +386,8 @@ export function SettingsView({
   section,
   user,
   books,
+  adminUsers,
+  loadingAdminUsers,
   settings,
   paymentMethods,
   cards,
@@ -390,6 +403,10 @@ export function SettingsView({
   onActivateBook,
   onRenameBook,
   onRegenerateInvite,
+  onRefreshAdminUsers,
+  onApproveUser,
+  onRejectUser,
+  onDeleteUser,
   onLogout,
   onAddCategory,
   onRemoveCategories,
@@ -412,6 +429,10 @@ export function SettingsView({
   const [bookBusy, setBookBusy] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+
+  // Admin approval state
+  const [adminStatusTab, setAdminStatusTab] = useState<UserStatus>('PENDING');
+  const [adminActionId, setAdminActionId] = useState<number | null>(null);
   // Asset management state
   const [addingAsset, setAddingAsset] = useState(false);
   const [assetType, setAssetType] = useState<AssetType>('DEPOSIT');
@@ -478,6 +499,183 @@ export function SettingsView({
         </button>
         <h2>{title}</h2>
         <div className="sub-header-spacer" />
+      </div>
+    );
+  }
+
+  // ==================== 0.3 ADMIN USER APPROVAL ====================
+  if (section === 'admin-users' && user.role === 'ADMIN') {
+    const pendingUsers = adminUsers.filter((u) => u.status === 'PENDING');
+    const approvedUsers = adminUsers.filter((u) => u.status === 'APPROVED');
+    const rejectedUsers = adminUsers.filter((u) => u.status === 'REJECTED');
+    const visibleUsers =
+      adminStatusTab === 'PENDING'
+        ? pendingUsers
+        : adminStatusTab === 'APPROVED'
+          ? approvedUsers
+          : rejectedUsers;
+
+    return (
+      <div className="settings-stack">
+        <SubHeader title="회원 승인 관리" />
+
+        <section className="card">
+          <div className="card-header">
+            <div className="card-title-row">
+              <ShieldCheck className="icon-accent" size={17} />
+              <h2>가입 승인 관리</h2>
+            </div>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => void onRefreshAdminUsers()}
+              disabled={loadingAdminUsers}
+              aria-label="회원 목록 새로고침"
+            >
+              <RefreshCw size={15} className={loadingAdminUsers ? 'spin' : ''} />
+            </button>
+          </div>
+
+          <div className="segmented-control three-col" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={adminStatusTab === 'PENDING'}
+              className={`seg-btn ${adminStatusTab === 'PENDING' ? 'active' : ''}`}
+              onClick={() => setAdminStatusTab('PENDING')}
+            >
+              승인 대기 ({pendingUsers.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={adminStatusTab === 'APPROVED'}
+              className={`seg-btn ${adminStatusTab === 'APPROVED' ? 'active' : ''}`}
+              onClick={() => setAdminStatusTab('APPROVED')}
+            >
+              승인됨 ({approvedUsers.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={adminStatusTab === 'REJECTED'}
+              className={`seg-btn ${adminStatusTab === 'REJECTED' ? 'active' : ''}`}
+              onClick={() => setAdminStatusTab('REJECTED')}
+            >
+              거절됨 ({rejectedUsers.length})
+            </button>
+          </div>
+
+          {loadingAdminUsers && adminUsers.length === 0 ? (
+            <div className="empty-compact top-gap">회원 목록을 불러오는 중...</div>
+          ) : visibleUsers.length === 0 ? (
+            <div className="empty-compact top-gap">
+              {adminStatusTab === 'PENDING'
+                ? '승인 대기 중인 회원이 없습니다.'
+                : adminStatusTab === 'APPROVED'
+                  ? '승인된 회원이 없습니다.'
+                  : '거절/차단된 회원이 없습니다.'}
+            </div>
+          ) : (
+            <ul className="admin-user-list top-gap">
+              {visibleUsers.map((target) => {
+                const isSelf = target.id === user.id;
+                const busy = adminActionId === target.id;
+                return (
+                  <li key={target.id} className="admin-user-card">
+                    <div className="admin-user-main">
+                      <div className="admin-user-top">
+                        <strong>
+                          {target.name}
+                          {isSelf ? ' (나)' : ''}
+                        </strong>
+                        {target.role === 'ADMIN' && (
+                          <span className="role-badge owner">관리자</span>
+                        )}
+                        <span
+                          className={`status-badge ${target.status.toLowerCase()}`}
+                        >
+                          {target.status === 'PENDING'
+                            ? '대기 중'
+                            : target.status === 'APPROVED'
+                              ? '승인됨'
+                              : '거절됨'}
+                        </span>
+                      </div>
+                      <span className="admin-user-email">{target.email}</span>
+                      <div className="admin-user-meta">
+                        <span>신청일: {formatHistoryTime(target.createdAt)}</span>
+                        {target.pendingInviteCode && (
+                          <span className="admin-invite-tag">
+                            초대코드: {target.pendingInviteCode}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {!isSelf && (
+                      <div className="admin-user-actions">
+                        {target.status !== 'APPROVED' && (
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            disabled={busy}
+                            onClick={async () => {
+                              setAdminActionId(target.id);
+                              await onApproveUser(target.id);
+                              setAdminActionId(null);
+                            }}
+                          >
+                            <UserCheck size={14} />
+                            <span>{target.status === 'REJECTED' ? '재승인' : '승인'}</span>
+                          </button>
+                        )}
+                        {target.status !== 'REJECTED' && (
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            disabled={busy}
+                            onClick={async () => {
+                              setAdminActionId(target.id);
+                              await onRejectUser(target.id);
+                              setAdminActionId(null);
+                            }}
+                          >
+                            <UserX size={14} />
+                            <span>{target.status === 'APPROVED' ? '차단' : '거절'}</span>
+                          </button>
+                        )}
+                        {target.status !== 'APPROVED' && (
+                          <button
+                            type="button"
+                            className="icon-btn danger"
+                            disabled={busy}
+                            title="계정 영구 삭제"
+                            aria-label="계정 영구 삭제"
+                            onClick={async () => {
+                              if (
+                                !window.confirm(
+                                  `${target.name} (${target.email}) 신청 계정을 영구 삭제할까요?`
+                                )
+                              ) {
+                                return;
+                              }
+                              setAdminActionId(target.id);
+                              await onDeleteUser(target.id);
+                              setAdminActionId(null);
+                            }}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
       </div>
     );
   }
@@ -2374,6 +2572,7 @@ export function SettingsView({
     ? settings.defaultPaymentMethod
     : paymentMethods[0] ?? '현금';
   const activeBook = books.find((b) => b.active) ?? books[0] ?? null;
+  const pendingApprovalCount = adminUsers.filter((u) => u.status === 'PENDING').length;
 
   return (
     <div className="settings-stack">
@@ -2388,7 +2587,10 @@ export function SettingsView({
             <User size={19} />
           </div>
           <div className="account-info">
-            <strong>{user.name}</strong>
+            <div className="account-name-row">
+              <strong>{user.name}</strong>
+              {user.role === 'ADMIN' && <span className="role-badge owner">관리자</span>}
+            </div>
             <span>{user.email}</span>
           </div>
           <button
@@ -2408,6 +2610,39 @@ export function SettingsView({
       </section>
 
       <section className="card menu-card">
+        {user.role === 'ADMIN' && (
+          <>
+            <button
+              type="button"
+              className="menu-row"
+              onClick={() => {
+                onChangeSection('admin-users');
+                void onRefreshAdminUsers();
+              }}
+            >
+              <div className="menu-row-left">
+                <span className="menu-icon rose">
+                  <ShieldCheck size={18} />
+                </span>
+                <div className="menu-text">
+                  <strong>회원 승인 관리</strong>
+                  <span>신규 가입 신청 승인 · 거절 · 차단</span>
+                </div>
+              </div>
+              <div className="menu-row-right">
+                {pendingApprovalCount > 0 ? (
+                  <span className="pending-count-badge">대기 {pendingApprovalCount}명</span>
+                ) : (
+                  <span className="menu-value">전체 {adminUsers.length}명</span>
+                )}
+                <ChevronRight size={17} />
+              </div>
+            </button>
+
+            <div className="menu-divider" />
+          </>
+        )}
+
         <button
           type="button"
           className="menu-row"
@@ -2661,7 +2896,7 @@ export function SettingsView({
         <div className="setting-row">
           <div className="setting-row-info">
             <strong>AI-ledger</strong>
-            <span>v0.16.0 · LLM 대화형 가계부</span>
+            <span>v0.17.0 · LLM 대화형 가계부</span>
           </div>
           <a
             href="https://github.com/wooseok94/AI-ledger"
